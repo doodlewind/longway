@@ -1,4 +1,3 @@
-import {hasMedia} from '../media.js'
 import {glass,pullback,ease,limit,chapter,contacts,maxStep} from './timeline.js'
 
 const clicks=[
@@ -67,12 +66,14 @@ export function soundtrack(sound,signal,update){
       return {freq:osc.frequency,volume:fader.gain}
     })
     session={c,cut,synth}
-    const clips=['detents','turnover']
-    // The in-phone loop is optional. A build with a different driving
-    // sound bank must never request a retired master.
-    if(hasMedia('sound/boxer.mp3'))clips.push('boxer')
-    return session.ready=Promise.all(clips.map(name=>
-      sound.decode(name).then(buffer=>{if(!signal.aborted)session[name]=buffer}).catch(sound.error)))
+    const clips=['detents','turnover'].map(name=>
+      sound.decode(name).then(buffer=>{if(!signal.aborted)session[name]=buffer}).catch(sound.error))
+    // Reuse the loop boundaries already cut for the car. Only the phone
+    // voice is connected here, before the live engine takes over.
+    if(sound.preloadEngine)clips.push(sound.preloadEngine().then(bank=>{
+      if(!signal.aborted)session.boxer=bank?.cruise
+    }).catch(sound.error))
+    return session.ready=Promise.all(clips)
   }
   function enable(){
     try{
@@ -150,9 +151,9 @@ export function soundtrack(sound,signal,update){
       gain.gain.value=0
       const voice=track(c.createBufferSource())
       voice.buffer=boxer
-      voice.loop=true;voice.loopStart=3.16;voice.loopEnd=11.88
+      voice.loop=true
       voice.connect(speaker).connect(gain).connect(cut)
-      voice.start(at,3.16)
+      voice.start(at,0)
       engine={gain:gain.gain,pitch:voice.playbackRate,small:speaker.frequency,stop:()=>{voice.stop();gain.disconnect()}}
     }
     if(engine){

@@ -112,19 +112,25 @@ export class Sound {
     this.toggle(true)
     // A permitted loading-radio gesture can fetch the starter in time
     // for ignition. Leave the car completely silent under the cover.
-    this.samples??=readEngine(this.ctx).catch(()=>null)
+    this.preloadEngine()
+  }
+  // The phone, loading radio and drive share one decode. Failure before
+  // the car starts is nonfatal. Opening the drive retries that bank.
+  preloadEngine(){
+    return this.samples??=readEngine(this.ctx).catch(()=>null)
   }
   open(context){
     this.openRadio(context)
     if(this.ready)return this.ready
     this.env??=scenery(this.ctx,this.master,this.nature)
-    this.ready=Promise.resolve(this.samples).then(b=>b||readEngine(this.ctx))
-      .then(b=>this.env.start(b)).catch(e=>{
-        // Keep the radio and wind alive. A new sound-on gesture can
-        // retry just the failed bank without spawning another mix.
-        this.ready=this.samples=null
-        this.error(e)
-      })
+    const samples=this.samples
+    this.samples=samples?samples.then(b=>b||readEngine(this.ctx)):readEngine(this.ctx)
+    this.ready=this.samples.then(b=>this.env.start(b)).catch(e=>{
+      // Keep the radio and wind alive. A new sound-on gesture can
+      // retry just the failed bank without spawning another mix.
+      this.ready=this.samples=null
+      this.error(e)
+    })
     this.adjust()
     return this.ready
   }

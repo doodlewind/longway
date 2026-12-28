@@ -26,10 +26,12 @@ async function mix(page){
   await page.goto(URL_BASE+'offline-mix')
   const levels=await page.evaluate(async({rate,length})=>{
     const {soundtrack}=await import('/src/intro/sound.js')
+    const {readEngine}=await import('/src/engine.js')
     const ctx=new OfflineAudioContext(2,rate*length,rate)
     const master=ctx.createGain()
     master.connect(ctx.destination)
     const sound={ctx,master,enabled:true,titles(){},pause(){},error(e){throw e},
+      preloadEngine:()=>readEngine(ctx),
       async decode(name){
         const res=await fetch('/sound/'+name+'.mp3')
         if(!res.ok)throw Error(name+' '+res.status)
