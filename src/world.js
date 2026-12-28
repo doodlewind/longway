@@ -26,9 +26,10 @@ import { water } from './water.js'
 import { roadside } from './highway.js'
 import { frame,TILE,originAt } from './route.js'
 
-export async function prepare(canvas,width,height,progress=()=>{},quality='film',stations=[]){
+export async function prepare(canvas,width,height,loading,quality='film',stations=[]){
+  loading?.stage('webgpu')
   const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
-  if(!adapter)throw new Error('WebGPU is unavailable. Open in Chrome with hardware acceleration enabled.')
+  if(!adapter)throw new Error('WebGPU is unavailable. Try a compatible browser with hardware acceleration enabled.')
   const requiredLimits={}
   for(const k in adapter.limits) if(typeof adapter.limits[k]==='number')requiredLimits[k]=adapter.limits[k]
   const renderer=new T.WebGPURenderer({canvas,reversedDepthBuffer:true,antialias:false,alpha:false,powerPreference:'high-performance',requiredLimits})
@@ -39,28 +40,38 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
   renderer.toneMapping=T.NoToneMapping
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
+  // This drive requires compute pipelines. Verify the device before
+  // starting the terrain worker or spending a mobile data allowance.
+  await renderer.init()
+  if(!renderer.backend.isWebGPUBackend)throw new Error('WebGPU renderer initialization failed.')
   const worker=new Worker(new URL('./tiles.worker.js',import.meta.url),{type:'module'})
   const request=requests(worker,buf=>{
     if(buf.key!==undefined)reflection.install(buf)
     else addTile(buf)
   })
+  renderer.backend.device.lost.then(()=>request.stop('The graphics device disconnected.'))
   // Generate the warmups while decoding the scene. The final station
   // is the full opening shot and needs the entire road corridor.
   for(const [i,s] of stations.entries()){
     for(const job of neighborhood(s,i<stations.length-1))request.prefetch(job)
   }
-  const [a]=await Promise.all([assets(progress,quality==='film'),renderer.init(),simplifierReady]).catch(error=>{
-    worker.terminate()
+  const [a]=await Promise.all([assets(loading?.download,quality==='film'),simplifierReady]).catch(error=>{
+    request.stop(error.message)
     throw error
   })
-  if(!renderer.backend.isWebGPUBackend)throw new Error('WebGPU renderer initialization failed.')
   compactUniformWrites(renderer.backend)
   const delta=deltaBlocks(a.massif)
   worker.postMessage({delta},[delta.buffer])
   const compression=!new URLSearchParams(location.search).has('rawRoad')
-  if(compression)pressSurfaces(renderer,a)
+  if(compression){
+    await loading?.stage('surfaces')
+    await pressSurfaces(renderer,a,loading?.surfaces)
+  }
+  await loading?.stage('landscape')
+  quality=loading?.quality||quality
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,width/height,.06,41000)
   const light=lighting(scene,a,renderer,quality),sun=sunMaps(renderer,light,quality),peaks=massif(scene,a,light,renderer)
+  await loading?.stage('lighting')
   const cubeSize=q=>q==='low'?256:q==='medium'?384:512
   const edge=cubeSize(quality)
   const cube=new T.CubeRenderTarget(edge,{depthTexture:new T.CubeDepthTexture(edge,T.FloatType),type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
@@ -73,11 +84,18 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
   a.wear=pavementCache.pages
   a.bead=pavementCache.normal
   a.roughness=pavementCache.roughness
+  await loading?.stage('road')
   const mats=surfaceMaterials(a,light,cube.texture)
-  const shapes={...nature(a,light),...outcrops(a,light),...roadside(a,light)}
+  const shapes=nature(a,light)
+  await loading?.yieldForInput()
+  Object.assign(shapes,outcrops(a,light))
+  await loading?.yieldForInput()
+  Object.assign(shapes,roadside(a,light))
   const cuttings=portals(scene,a,light,mats),cascade=waterfalls(scene,a,light,renderer)
   const reflection=water(scene,a,light,cube.texture,renderer,quality==='film')
+  await loading?.stage('car')
   const auto=automobile(scene,a,cube.texture,light)
+  await loading?.stage('plants')
   const meadow=grass(renderer,scene,light,a)
   const props=populations(renderer,scene,sun,shapes,meadow.cards)
   const corridor=new Map()
@@ -112,7 +130,7 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
     corridor.set(buf.id,{group,ground,road,items,grass:buf.grass,tussocks:buf.tussocks,sward:buf.sward,
       shrubs:buf.shrubs,highCrowns:buf.highCrowns,conifers:buf.conifers,points:buf.points,sod:buf.sod})
   }
-  function stream(s,brief=false) {
+  function stream(s,brief=false,progress) {
     const id=Math.floor(s/TILE)
     const pending=[]
     for(const job of neighborhood(s,brief)){
@@ -132,7 +150,10 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
         corridor.delete(key)
       }
     }
-    return Promise.all(pending)
+    if(!progress)return Promise.all(pending)
+    let done=0
+    progress(0,pending.length)
+    return Promise.all(pending.map(job=>job.then(()=>progress(++done,pending.length))))
   }
   function update(state,time,jitter,arrival){
     const preflight=arrival==='preflight'
@@ -189,23 +210,39 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
     cube.setSize(edge,edge)
     refreshCube=true
   }
-  function reflect(face=-1){
-    if(refreshCube){face=-1;refreshCube=false}
+  function positionProbe(){
     probe.position.copy(auto.car.position)
     probe.position.y+=probeHeight
-    auto.car.visible=false
-    reflection.group.visible=false
+    probe.updateMatrixWorld()
+    if(probe.coordinateSystem!==renderer.coordinateSystem){
+      probe.coordinateSystem=renderer.coordinateSystem
+      probe.updateCoordinateSystem()
+    }
+  }
+  function probing(active){
+    auto.car.visible=reflection.group.visible=!active
     // The road can reflect this probe, so it must use its uncoated
     // chip seal while the sky and the waterfall are being captured.
-    for(const {road} of corridor.values())if(road.userData.damp)road.material=mats.road
+    for(const {road} of corridor.values())if(road.userData.damp)road.material=active?mats.road:mats.damp
+  }
+  async function compileProbe(report){
+    positionProbe()
+    probing(true)
+    try{
+      renderer.setRenderTarget(cube,5)
+      await renderer.compileAsync(scene,probe.children[5],null,report)
+    }finally{
+      renderer.setRenderTarget(null)
+      probing(false)
+    }
+  }
+  function reflect(face=-1){
+    if(refreshCube){face=-1;refreshCube=false}
+    positionProbe()
+    probing(true)
     if(face<0){
       probe.update(renderer,scene)
     }else{
-      probe.updateMatrixWorld()
-      if(probe.coordinateSystem!==renderer.coordinateSystem){
-        probe.coordinateSystem=renderer.coordinateSystem
-        probe.updateCoordinateSystem()
-      }
       const previous=renderer.getRenderTarget()
       // In r188 the default mip builder refreshes every array layer.
       // Restrict it to the one face that has changed this exposure.
@@ -217,10 +254,8 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
       renderer.setRenderTarget(previous)
     }
     bounce.project(face<0)
-    for(const {road} of corridor.values())if(road.userData.damp)road.material=mats.damp
-    auto.car.visible=true
-    reflection.group.visible=true
+    probing(false)
   }
-  return {preset,scene,props,camera,renderer,light,sun,auto,pavementCache,volume,cube,probe,bounce,reflection,reflect,stream,update,peaks,corridor,assets:a,
+  return {preset,scene,props,camera,renderer,light,sun,auto,pavementCache,volume,cube,probe,bounce,reflection,reflect,compileProbe,stream,update,peaks,corridor,assets:a,
     mist:cascade.mist,get needsProbe(){return refreshCube}}
 }

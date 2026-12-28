@@ -45,3 +45,37 @@ test('Muting or pausing the radio never preloads music and a manual skip still s
   assert.equal(sound.tracks.size,1)
   assert.equal(sound.live.since,109)
 })
+
+test('The loading radio can crossfade without an engine and continue into the first drive update',async()=>{
+  const {sound,decoded,tick}=radio()
+  const road=sound.env
+  sound.env=null
+  await sound.play(0)
+  sound.ctx.currentTime=116
+  sound.advanceRadio()
+  await sound.tracks.get(1)
+  assert.equal(sound.title,'Slow Water')
+  const playing=sound.live
+  sound.env=road
+  tick(117)
+  assert.equal(sound.live,playing)
+  assert.deepEqual(decoded,['daybreak','drift'])
+})
+
+test('An unavailable track leaves the playing song and title intact without per-frame retries',async()=>{
+  const {sound,tick}=radio()
+  let errors=0
+  sound.error=()=>errors++
+  await sound.play(1)
+  const playing=sound.live
+  sound.decode=async()=>{throw Error('Offline')}
+  sound.ctx.currentTime=115
+  sound.next()
+  await sound.tracks.get(2).catch(()=>{})
+  tick(116);tick(117)
+  assert.equal(errors,1)
+  assert.equal(sound.live,playing)
+  assert.equal(sound.title,'Slow Water')
+  assert.equal(sound.loading,false)
+  assert.equal(sound.tracks.size,1)
+})

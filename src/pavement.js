@@ -4,6 +4,7 @@
 import * as T from 'three/webgpu'
 import {mod} from './route.js'
 import {blockPress} from './press.js'
+import {stopwatch} from './gpu.js'
 
 const shader=`
 @group(0) @binding(0) var canvas:texture_storage_2d<rgba8unorm,write>;
@@ -58,47 +59,22 @@ fn mip(@builtin(global_invocation_id)id:vec3u){
   textureStore(canvas,p,m*.25);
 }`
 
-// GPU time between the start of baking and the last encoder block. Unlike
-// queue completion latency this excludes the render work already enqueued.
+// Keep timestamp markers in their own passes, as for the main camera.
+// Embedding them in the multi-pass road bake can lose a WebKit device
+// just as the first frame is being prepared.
 function clock(device,perf){
-  const gpu=device.features.has('timestamp-query')
-  const querySet=gpu&&device.createQuerySet({type:'timestamp',count:2})
-  const output=gpu&&device.createBuffer({size:16,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC})
-  const read=gpu&&device.createBuffer({size:16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
-  let busy=false
-  perf.timer=gpu?'gpu':'queue'
-  const record=(ms,count)=>{
-    perf.ms=ms/count
-    perf.batch=ms
-    if(count===1){
-      perf.peak=Math.max(perf.peak,perf.ms)
-      perf.samples++
-    }
-  }
+  const start=stopwatch(device)
   return function timer(count){
-    if(busy)return
-    const t=performance.now()
-    busy=true
-    return {
-      start:gpu?{querySet,beginningOfPassWriteIndex:0}:undefined,
-      stop:gpu?{querySet,endOfPassWriteIndex:1}:undefined,
-      end(enc){
-        if(!gpu)return
-        enc.resolveQuerySet(querySet,0,2,output,0)
-        enc.copyBufferToBuffer(output,0,read,0,16)
-      },
-      async collect(){
-        try{
-          if(gpu){
-            await read.mapAsync(GPUMapMode.READ)
-            const [a,b]=new BigUint64Array(read.getMappedRange())
-            if(b>=a)record(Number(b-a)*1e-6,count)
-            read.unmap()
-          }else{
-            await device.queue.onSubmittedWorkDone()
-            record(performance.now()-t,count)
-          }
-        }finally{busy=false}
+    const t=performance.now(),finish=start()
+    return async()=>{
+      const gpu=await finish()
+      perf.timer=gpu===null?'queue':'gpu'
+      const ms=gpu??(performance.now()-t)
+      perf.ms=ms/count
+      perf.batch=ms
+      if(count===1){
+        perf.peak=Math.max(perf.peak,ms)
+        perf.samples++
       }
     }
   }
@@ -143,7 +119,7 @@ export function pavement(renderer,compress=true) {
     if(newest===end)return
     const count=Number.isFinite(newest)?Math.min(rows,Math.abs(end-newest)):rows
     const start=end<newest?end-rows+1:end-count+1
-    const meter=timer(count)
+    const measure=timer(count)
     newest=end
     for(let q=start;q<start+count;q++){
       const row=mod(q,rows)
@@ -151,18 +127,16 @@ export function pavement(renderer,compress=true) {
       device.queue.writeBuffer(params,0,new Int32Array([mod(q+12000,24000)-12000,height,width,0]))
       for(let i=0;i<levels;i++){
         const w=width>>i,h=height>>i
-        const begin=q===start&&i===0,final=q===start+count-1&&i===levels-1
-        const batch=enc.beginComputePass({label:'Road / build',timestampWrites:begin?meter?.start:final&&!press?meter?.stop:undefined})
+        const batch=enc.beginComputePass({label:'Road / build'})
         batch.setPipeline(i?mip:make);batch.setBindGroup(0,groups[i])
         batch.dispatchWorkgroups(w/8,h/8);batch.end()
-        if(press)press.encode(enc,i,row,final?meter?.stop:undefined)
+        if(press)press.encode(enc,i,row)
         else enc.copyTextureToTexture({texture:scratch,mipLevel:i},{texture:fallback,mipLevel:i,origin:[0,h*row,0]},[w,h])
-        if(final)meter?.end(enc)
       }
       device.queue.submit([enc.finish()])
     }
     perf.pages+=count
-    meter?.collect().catch(()=>{perf.timer='unavailable'})
+    measure().catch(()=>{perf.timer='unavailable'})
   }
   return {pages,normal:press?.normal,roughness:press?.roughness,update,perf}
 }

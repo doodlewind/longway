@@ -1,63 +1,46 @@
 import {Drive,initial} from './drive.js'
 import {Director,lenses,opening} from './director.js'
-import {Cadence,pixels,Adaptive,ExposureQueue} from './cadence.js'
+import {Cadence,Adaptive,ExposureQueue} from './cadence.js'
 import {hud} from './hud.js'
-import {Sound} from './audio.js'
+import {valid} from './loader.js'
 import {audioClock} from './audio-clock.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
-import {realtime} from './realtime.js'
+import {realtime,dimensions} from './realtime.js'
 
-function memory(){
-  try{return JSON.parse(localStorage.getItem('longway.prefs'))||{}}
-  catch{return {}}
-}
-const valid=q=>['high','medium','low'].includes(q)
-const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(resolve))
-
-export async function game(canvas,params){
-  const start=performance.now(),loader=document.querySelector('#loader')
-  const line=document.querySelector('#loadingline i'),status=document.querySelector('#loadstatus')
-  function progress(value){
-    line.style.transform='scaleX('+Math.max(.04,value)+')'
-    status.textContent=Math.floor(value*100)+'%   /   Southern Alps'
-  }
-  const prefs=memory()
-  const selected=params.get('quality')||prefs.quality
-  const quality=valid(selected)?selected:'high'
+export async function game(canvas,params,loading){
+  const start=performance.now()
+  const {prefs,quality,sound}=loading
   const view=clamp(Math.floor(+params.get('view')||0),0,lenses.length-1)
-  const drive=new Drive(clamp(+params.get('s')||0,0,LENGTH*10))
+  const drive=new Drive(loading.start)
   const v=drive.state
   const director=new Director(view)
-  const sound=new Sound(title=>ui.notice(title,'radio'),e=>{
-    console.warn('Sound unavailable',e)
-    ui.notice('Audio unavailable')
-  })
   const cadence=new Cadence()
   v.color=+(prefs.color===1)
   v.open=!!prefs.open
-  for(const key of ['level','nature','gain'])if(typeof prefs[key]==='number')sound[key]=clamp(prefs[key])
   const app={started:false,paused:params.has('paused'),drive,director,sound,quality,action,redraw,camera,preset,seek,cadence}
   const ui=hud(app)
   if(params.has('debug'))ui.debug()
   function save(){
-    try{localStorage.setItem('longway.prefs',JSON.stringify({color:v.color,open:v.open,quality:app.quality,
-      gain:sound.gain,nature:sound.nature,level:sound.level}))}catch{}
+    try{localStorage.setItem('longway.prefs',JSON.stringify({color:v.color,open:v.open,quality:loading?.quality??app.quality,
+      gain:sound.gain,nature:sound.nature,level:sound.level,muted:sound.ctx?!sound.enabled:prefs.muted}))}catch{}
   }
   window.addEventListener('pagehide',save)
-  function dimensions(){return pixels(Math.max(1,innerWidth),Math.max(1,innerHeight),devicePixelRatio||1,app.quality)}
-  const dims=dimensions()
+  const dims=dimensions(quality)
   const adaptive=new Adaptive(dims.scale)
   const locations=[
     [24286,opening],[17712,opening],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true}]]
   const stations=[...locations.map(([s])=>s),v.s]
-  const rt=app.rt=await realtime(canvas,dims.width,dims.height,progress,quality,stations)
+  const rt=app.rt=await realtime(canvas,dims.width,dims.height,loading,quality,stations)
   const {world,profile}=rt
-  rt.scale(dims.scale)
-  const controls=input(canvas,action)
+  let controls
   let dirty=true,busy=false,wanted,resizeTimer,priorCruise=true
   let stillView=null,renderingStill=null,epoch=0,unseen=0
-  const ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
+  let startupFault
+  async function nextPaint(){
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    if(startupFault)throw startupFault
+  }
   let clock
   let timer,wakeAt=Infinity
   function disarm(){
@@ -80,14 +63,19 @@ export async function game(canvas,params){
     ticker.terminate()
     world.renderer.setAnimationLoop(null)
     app.paused=true
-    controls.clear()
+    controls?.clear()
     sound.pause(true)
     console.error(e)
     document.querySelector('#problem').textContent='The drive stopped. '+e.message+' Reload the page to restart.'
   }
-  world.renderer.backend.device.lost.then(e=>{if(e.reason!=='destroyed')fail(new Error('The graphics device disconnected.'))})
+  world.renderer.backend.device.lost.then(e=>{
+    if(e.reason==='destroyed')return
+    const error=new Error('The graphics device disconnected.')
+    if(app.started)fail(error)
+    else startupFault=error
+  })
   function adjust(){
-    const {width,height,scale}=dimensions()
+    const {width,height,scale}=dimensions(app.quality)
     adaptive.reset(scale)
     epoch++
     rt.resize(width,height)
@@ -95,6 +83,7 @@ export async function game(canvas,params){
     redraw()
   }
   window.addEventListener('resize',()=>{
+    if(!app.started)return
     clearTimeout(resizeTimer)
     resizeTimer=setTimeout(adjust,168)
   })
@@ -229,7 +218,8 @@ export async function game(canvas,params){
     return true
   }
   document.addEventListener('visibilitychange',()=>{
-    if(app.started)timekeeper()
+    if(!app.started)return
+    timekeeper()
     cadence.reset()
     sound.pause(document.hidden||app.paused||busy)
   })
@@ -305,25 +295,47 @@ export async function game(canvas,params){
   // Compile the actual passes, including the material variants which are
   // only visible from a mirror, on a bridge or in a gallery. No shader
   // stubs or later swaps on the first trip across a biome boundary.
+  function pictureChanged(){
+    const {width,height}=dimensions(loading.quality)
+    return app.quality!==loading.quality||width!==profile.width||height!==profile.height
+  }
+  function applyPicture(){
+    // A selector or rotation can change mid-compile. Resize only between
+    // complete views, when no pipeline is using the previous targets.
+    app.quality=loading.quality
+    world.preset(app.quality)
+    adjust()
+  }
   for(const [i,[s,shot]] of locations.entries()){
     await nextPaint()
-    await rt.preflight(initial(s),shot)
-    progress(.51+.36*(i+1)/locations.length)
+    if(!i||pictureChanged())applyPicture()
+    await rt.preflight(initial(s),shot,loading.view(i,s,shot))
   }
-  await rt.stream(v.s)
-  progress(.94)
-  adjust()
-  const {shot}=director.frame(v,0,profile.width/profile.height)
-  await arrive(shot)
-  if(!app.paused)await rt.render(v,shot)
-  progress(1)
-  await nextPaint()
+  await loading.stage('opening')
+  await rt.stream(v.s,false,loading.opening)
+  await loading.stage('first')
+  do{
+    applyPicture()
+    const {shot}=director.frame(v,0,profile.width/profile.height)
+    await arrive(shot)
+    if(!app.paused)await rt.render(v,shot)
+    await nextPaint()
+  }while(pictureChanged())
+  const ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
+  loading.stage('ready')
+  loading.dismiss()
+  loading=null
+  controls=input(canvas,action)
+  sound.onSong=title=>ui.notice(title,'radio')
+  sound.error=e=>{
+    console.warn('Sound unavailable',e)
+    ui.notice('Audio unavailable')
+  }
+  if(sound.ctx)sound.open()
   app.started=true
   openingUntil=performance.now()+1800
   ui.enable()
   app.loadingMs=performance.now()-start
-  loader.classList.add('dismissed')
-  setTimeout(()=>loader.remove(),1180)
   ui.update()
   if(params.has('clean'))ui.toggleLock()
   else ui.wake(5400)

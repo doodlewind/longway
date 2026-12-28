@@ -191,9 +191,9 @@ export function blockPress(renderer,input,levels,rows) {
     entries:[{binding:0,resource:input.createView({baseMipLevel:i,mipLevelCount:1})},
       ...maps.map(({buffer},idx)=>({binding:idx+1,resource:{buffer}}))]
   }))
-  function encode(enc,level,row,stamps){
+  function encode(enc,level,row){
     const w=width>>level,h=height>>level
-    const pass=enc.beginComputePass({label:'Road / compress',timestampWrites:stamps})
+    const pass=enc.beginComputePass({label:'Road / compress'})
     pass.setPipeline(pipeline)
     pass.setBindGroup(0,groups[level])
     pass.dispatchWorkgroups(Math.ceil(w/32),Math.ceil(h/32))
@@ -212,7 +212,7 @@ export function blockPress(renderer,input,levels,rows) {
 // the large 32-bit source images resident.
 export const surfaceMaps=['asphalt','chip','seal','asphalt-n','chip-n','shale-n','powder-n','rock','shale','powder',
   'grass','ground','scree','talus','beds','splits','meadow','horizon','slopes','ice','karst','gorge','deposition','channels','bars','firn']
-export function pressSurfaces(renderer,assets){
+export async function pressSurfaces(renderer,assets,progress){
   const {device}=renderer.backend
   if(!device.features.has('texture-compression-bc'))return
   const code=blocks+`
@@ -269,7 +269,7 @@ fn masks(@builtin(global_invocation_id) id:vec3u){
   const buffer=device.createBuffer({size:Math.max(...planes.map(name=>assets[name].image.width*assets[name].image.height)),usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC})
   renderer.initTexture(assets.slopes)
   const topo=renderer.backend.get(assets.slopes).texture
-  for(const name of planes){
+  for(const [index,name] of planes.entries()){
     const map=assets[name],{width,height}=map.image
     renderer.initTexture(map)
     const source=renderer.backend.get(map).texture
@@ -302,6 +302,7 @@ fn masks(@builtin(global_invocation_id) id:vec3u){
     assets[name]=compressed
     map.dispose()
     map.image.close?.()
+    if(progress)await progress(index+1,planes.length)
   }
   buffer.destroy()
 }

@@ -1,3 +1,5 @@
+import {loader} from './loader.js'
+
 const params=new URLSearchParams(location.search)
 const canvas=document.querySelector('canvas')
 async function main(){
@@ -9,14 +11,18 @@ async function main(){
     const {realtime}=await import('./realtime.js')
     window.lab=await realtime(canvas,width,height,undefined,params.get('quality')||'high')
   }else{
-    const {game}=await import('./game.js')
-    window.longway=await game(canvas,params)
+    const loading=loader(params)
+    try{
+      const {game}=await import('./game.js')
+      window.longway=await game(canvas,params,loading)
+    }catch(error){
+      loading.fail()
+      throw error
+    }
   }
 }
-window.ready=main().catch(e=>{
+window.ready=main()
+window.ready.catch(e=>{
   console.error(e)
-  document.querySelector('pre').textContent=e.message
-  document.querySelector('#loadstatus').textContent='Unable to start the drive'
-  document.querySelector('#loadingline').hidden=true
-  throw e
+  document.querySelector('#problem').textContent=e.message
 })

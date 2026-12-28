@@ -24,3 +24,15 @@ test('An early worker failure aborts in-flight and future terrain requests',asyn
   assert.equal(stopped,true)
   await Promise.all([tile,lake,load(4)].map(job=>assert.rejects(job,/Worker unavailable/)))
 })
+
+test('A lost device cancels the stream even if its worker will never respond',async()=>{
+  let stops=0
+  const request=requests({postMessage(){},terminate(){stops++}},()=>assert.fail())
+  request.prefetch(2)
+  const pending=request(2)
+  request.stop('Device lost')
+  request.stop('Other error')
+  await assert.rejects(pending,/Device lost/)
+  await assert.rejects(request(3),/Device lost/)
+  assert.equal(stops,1)
+})

@@ -248,14 +248,14 @@ export function hud(app){
     app.redraw()
   }
   for(const b of bar.querySelectorAll('[data-quality]'))b.onclick=()=>app.preset(b.dataset.quality)
-  for(const key of ['gain','level','nature']){
+  const levels=['gain','level','nature']
+  for(const key of levels){
     const control=e[key]
-    const show=()=>control.style.setProperty('--fill',control.value+'%')
-    control.value=Math.round(sound[key]*100);show()
     control.oninput=()=>{
       if(!sound.enabled)sound.toggle(true)
       sound[key]=Number(control.value)/100
-      show();sound.adjust();update()
+      control.style.setProperty('--fill',control.value+'%')
+      sound.adjust();update()
     }
   }
   for(const zone of bar.querySelectorAll('nav,#track,#middle,.glass')){
@@ -289,6 +289,12 @@ export function hud(app){
     ].join('\n')
   }
   return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,
-    enable:()=>{bar.inert=false},
+    enable(){
+      for(const key of levels){
+        e[key].value=Math.round(sound[key]*100)
+        e[key].style.setProperty('--fill',e[key].value+'%')
+      }
+      bar.inert=false
+    },
     debug:()=>{debug.hidden=!debug.hidden},help:()=>open(panel,true),get active(){return !!active}}
 }

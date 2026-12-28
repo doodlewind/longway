@@ -7,11 +7,25 @@ import {frameCar} from './lens.js'
 import {exposure,optics,shadowTravel} from './optics.js'
 import {sunSample} from './develop.js'
 import {TILE} from './route.js'
+import {pixels} from './cadence.js'
 
 const faces=[5,0,4,1,2,3]
-export async function realtime(canvas,width,height,progress=()=>{},quality='high',stations=[]){
-  const world=await prepare(canvas,width,height,p=>progress(p*.5),quality,stations)
+export function dimensions(quality){
+  return pixels(Math.max(1,innerWidth),Math.max(1,innerHeight),devicePixelRatio||1,quality)
+}
+export async function realtime(canvas,width,height,loading,quality='high',stations=[]){
+  const world=await prepare(canvas,width,height,loading,quality,stations)
+  await loading?.stage('camera')
   const {renderer,camera,scene}=world
+  if(loading){
+    // Sample the player's choice again before allocating display-sized
+    // history buffers. A phone may also have rotated during the transfer.
+    const size=dimensions(loading.quality)
+    width=size.width
+    height=size.height
+    renderer.setSize(width,height,false)
+    camera.aspect=width/height
+  }
   const timer=stopwatch(renderer.backend.device)
   const budget=new ViewBudget()
   const meter=waterMeter(renderer)
@@ -39,26 +53,37 @@ export async function realtime(canvas,width,height,progress=()=>{},quality='high
     temporalPass.size(w,h)
     Object.assign(profile,{scale:factor,w,h})
   }
-  async function stream(s,brief=false){
+  async function stream(s,brief=false,progress){
     previousTile=Math.floor(s/TILE)
-    return await world.stream(s,brief)
+    return await world.stream(s,brief,progress)
   }
   // Hidden views need every pipeline, including mirrors and the probe.
   // Leave view-dependent texture synthesis and the second reflection
   // bounce for the actual starting station under the loading screen.
-  async function preflight(v,shot){
-    await stream(v.s,true)
-    return render(v,shot,1/24,true,true,1,0,true)
-  }
-  function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
-    const start=performance.now()
-    const tile=Math.floor(v.s/TILE)
-    if(fault)throw fault
-    if(previousTile!==tile){
-      streaming=stream(v.s)
-      streaming.catch(e=>{fault=e})
+  async function preflight(v,shot,report=()=>{}){
+    await stream(v.s,true,(done,total)=>report('chunks',done,total))
+    await report('probe')
+    const plan=setup(v,shot,1/24,true,true,1,0,true)
+    // Precompile into the actual offscreen targets. Three yields between
+    // materials and the device can compile several pipelines in parallel.
+    await world.compileProbe(({loaded,total})=>report('probe',loaded,total))
+    if(v.cockpit){
+      await report('rear')
+      await world.auto.dash.compileMirrors(renderer,scene,(side,loaded,total)=>report(side?'wing':'rear',loaded,total))
     }
-    const stop=timer()
+    await report('shaders')
+    renderer.setMRT(history.channels)
+    renderer.setRenderTarget(temporalPass.image)
+    try{
+      await renderer.compileAsync(scene,camera,null,({loaded,total})=>report('shaders',loaded,total))
+    }finally{
+      renderer.setMRT(null)
+      renderer.setRenderTarget(null)
+    }
+    await report('frame')
+    return render(v,shot,1/24,true,true,1,0,plan)
+  }
+  function setup(v,shot,dt,cut,refresh,shutter,pending,preflight,still){
     renderer.updateFrame(dt)
     renderer.info.reset()
     v.cockpit=!!shot.cockpit
@@ -72,6 +97,18 @@ export async function realtime(canvas,width,height,progress=()=>{},quality='high
     world.update(v,v.time,still&&sunSample(still.index),preflight?'preflight':refresh?'start':null)
     shadowTravel(world.sun.travel,world.auto.car.quaternion,v.speed,shutter)
     frameCar(camera,v,shot)
+    return plan
+  }
+  function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
+    const start=performance.now()
+    const tile=Math.floor(v.s/TILE)
+    if(fault)throw fault
+    if(previousTile!==tile){
+      streaming=stream(v.s)
+      streaming.catch(e=>{fault=e})
+    }
+    const stop=timer()
+    const plan=preflight||setup(v,shot,dt,cut,refresh,shutter,pending,false,still)
     const primary=frame
     // A quality switch allocates a new probe. Even a cabin cut that
     // would skip cube faces must populate it before painting the dash.
@@ -121,5 +158,5 @@ export async function realtime(canvas,width,height,progress=()=>{},quality='high
     if(index===1)scale(1)
     return render(v,shot,1/24,index===1,index===1,0,0,false,{index,count})
   }
-  return {world,budget,progress,stream,preflight,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
+  return {world,budget,stream,preflight,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
 }

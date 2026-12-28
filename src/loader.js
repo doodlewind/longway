@@ -1,0 +1,165 @@
+import {Sound} from './audio.js'
+import {chapters,chapterAt,clamp,LENGTH} from './route.js'
+import {routeNotes} from './route-notes.js'
+import {loadingRadio} from './loading-radio.js'
+import {Estimate,downloadProgress,viewProgress} from './load-progress.js'
+
+const stages={
+  webgpu:[1,'Initializing WebGPU'],
+  surfaces:[50,'Preparing terrain textures'],
+  landscape:[59,'Raising the mountains'],
+  lighting:[61,'Setting the valley light'],
+  road:[62,'Building the road'],
+  car:[65,'Assembling the 912 Targa'],
+  plants:[66,'Planting the roadside'],
+  camera:[67,'Setting up the camera'],
+  opening:[98,'Streaming the opening road'],
+  first:[99,'Preparing the first frame'],
+  ready:[100,'Ready to drive']
+}
+const work={
+  chunks:'Streaming terrain',
+  probe:'Compiling reflection probes',
+  rear:'Preparing the rear-view mirror',
+  wing:'Preparing the wing mirror',
+  shaders:'Compiling shaders',
+  frame:'Rendering warmup frame'
+}
+const text=(node,value)=>{if(node.textContent!==value)node.textContent=value}
+function memory(){
+  try{return JSON.parse(localStorage.getItem('longway.prefs'))||{}}
+  catch{return {}}
+}
+export const valid=q=>['high','medium','low'].includes(q)
+
+export function loader(params){
+  const root=document.querySelector('#loader')
+  const get=selector=>root.querySelector(selector)
+  const status=get('#loadstatus'),detail=get('#load-detail'),eta=get('#eta')
+  const percent=get('#percent'),line=get('#loadingline'),select=get('#picture select')
+  const events=new AbortController(),{signal}=events
+  const prefs=memory()
+  const selected=params.get('quality')||prefs.quality
+  const phone=matchMedia('(pointer:coarse) and (max-width: 900px)').matches
+  let quality=valid(selected)?selected:phone?'low':'high'
+  const historyKey=()=>'longway.warmup.'+quality
+  function previous(){
+    try{return Number(localStorage.getItem(historyKey()))}catch{return 0}
+  }
+  const estimate=new Estimate(previous())
+  function showQuality(){
+    select.value=quality
+    get('#picture span').textContent=quality[0].toUpperCase()+quality.slice(1)
+  }
+  showQuality()
+  select.addEventListener('change',()=>{
+    quality=select.value
+    showQuality()
+    estimate.setPrior(previous())
+    try{localStorage.setItem('longway.prefs',JSON.stringify({...prefs,quality}))}catch{}
+  },{signal})
+  const start=clamp(+params.get('s')||0,0,LENGTH*10)
+  routeNotes(root,start,signal)
+  const sound=new Sound()
+  for(const k of ['gain','nature','level'])if(typeof prefs[k]==='number')sound[k]=clamp(prefs[k])
+  const releaseRadio=loadingRadio(root,sound,!prefs.muted&&!params.has('paused'),signal)
+
+  // Exclude background time from both the live prediction and future runs.
+  let hidden=document.hidden?performance.now():null,away=0,lastPaint=0,lastStage=''
+  const now=()=>((hidden??performance.now())-away)/1000
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)hidden=performance.now()
+    else if(hidden!==null){away+=performance.now()-hidden;hidden=null}
+  },{signal})
+  // Coalesce bursts of byte and material callbacks. Flush any final
+  // sample on the clock even if there is a long wait for the next one.
+  let pending
+  function paint(time,label,note){
+    pending=null
+    lastPaint=time;lastStage=label
+    const n=Math.floor(estimate.progress)
+    line.setAttribute('aria-valuenow',n)
+    line.style.setProperty('--progress',estimate.progress/100)
+    text(percent,n+'%')
+    text(status,label)
+    text(detail,note)
+    text(eta,estimate.label(time))
+  }
+  const tick=setInterval(()=>{
+    if(document.hidden)return
+    sound.advanceRadio()
+    if(pending)paint(now(),...pending)
+    else text(eta,estimate.label(now()))
+  },500)
+  function show(value,label,note=''){
+    if(signal.aborted)return
+    const time=now()
+    estimate.measure(value,time)
+    if(label===lastStage&&time-lastPaint<.1)pending=[label,note]
+    else paint(time,label,note)
+  }
+  function download(data){
+    const {loaded,total,decoded,count,cached}=data
+    estimate.download(data,now())
+    const mb=n=>(n/1e6).toFixed(1)
+    if(loaded<total){
+      const verb=loaded>cached?'Downloading':'Loading'
+      const saved=cached?'  ·  '+mb(cached)+' MB cached':''
+      show(downloadProgress(data),verb+' terrain & 912 Targa',mb(loaded)+' / '+mb(total)+' MB'+saved)
+    }else show(downloadProgress(data),'Decoding textures & models',decoded+' / '+count+' files')
+  }
+  // Yield between expensive synchronous batches, not on every byte, tile
+  // or shader. Leave a paint opportunity before the next batch starts.
+  let lastYield=0
+  function yieldForInput(){
+    if(performance.now()-lastYield<12||document.hidden)return
+    return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(()=>{
+      lastYield=performance.now()
+      resolve()
+    },0)))
+  }
+  function stage(name){
+    show(...stages[name])
+    if(name!=='webgpu'&&name!=='ready')return yieldForInput()
+  }
+  function surfaces(n,total){
+    show(50+9*n/total,stages.surfaces[1],n+' / '+total+' textures')
+    return yieldForInput()
+  }
+  function view(i,s,shot){
+    const place=chapters[chapterAt(s)].name
+    return (phase,n,total)=>{
+      const unit=phase==='chunks'?' sections':' objects'
+      const count=total?'  ·  '+n+' / '+total+unit:''
+      show(viewProgress(i,shot.cockpit,phase,n,total),work[phase],place+'  ·  View '+(i+1)+' of 5'+count)
+      if(n===undefined)return yieldForInput()
+    }
+  }
+  function opening(n,total){
+    show(98+(total?n/total:0),stages.opening[1],n+' / '+total+' sections')
+  }
+  function stop(){
+    clearInterval(tick)
+    events.abort()
+    releaseRadio()
+  }
+  function dismiss(){
+    const duration=now()-estimate.warmAt
+    if(duration>0&&duration<300)try{localStorage.setItem(historyKey(),String(duration))}catch{}
+    stop()
+    root.inert=true
+    root.classList.add('dismissed')
+    setTimeout(()=>root.remove(),950)
+  }
+  function fail(){
+    stop()
+    sound.toggle(false)
+    root.classList.add('failed')
+    const heading=get('#journal h2'),retry=get('#retry')
+    text(heading,'Unable to start')
+    retry.hidden=false
+    retry.onclick=()=>location.reload()
+    get('#journal').replaceChildren(heading,document.querySelector('#problem'),retry)
+  }
+  return {start,sound,prefs,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail}
+}

@@ -15,7 +15,7 @@ try{
   page.setDefaultTimeout(130000)
   // Hold just one mandatory asset while testing focus on a fast reload.
   const gate=Promise.withResolvers()
-  await page.route('**/models/targa.glb',async request=>{
+  await page.route(/\/models\/targa\.glb(?:\?|$)/,async request=>{
     await gate.promise
     await request.continue()
   })

@@ -194,7 +194,16 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   left.rotation.set(-.049,-.229,0)
   left.castShadow=false
   const wing=new T.PerspectiveCamera(side.fov,side.w/side.h,side.near,41000)
-  const dir=new T.Vector3(),eye=new T.Vector3()
+  const dir=new T.Vector3()
+  function aimMirror(renderer,index){
+    shell.mirror(index)
+    const lens=index?wing:view,settings=index?side:rear
+    lens.position.fromArray(settings.eye).applyMatrix4(body.matrixWorld)
+    lens.lookAt(dir.fromArray(settings.aim).applyMatrix4(body.matrixWorld))
+    lens.updateMatrixWorld(true)
+    renderer.setRenderTarget(index?roundImage:image)
+    return lens
+  }
   return {group,mount,wheel,mirror,image,left,roundImage,view,shell,update(state){
     const on=!!state.cockpit
     group.visible=on;oldWheel.visible=!on;mirrorGlass.visible=!on
@@ -203,29 +212,26 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
     light.open.value=state.open?1:0
     dials.update(state)
     wheel.rotation.z=state.wheel||0
+  },async compileMirrors(renderer,scene,report){
+    group.visible=false
+    body.updateWorldMatrix(true,false)
+    try{
+      for(const index of [0,1]){
+        const lens=aimMirror(renderer,index)
+        await renderer.compileAsync(scene,lens,null,({loaded,total})=>report(index,loaded,total))
+      }
+    }finally{
+      shell.restore()
+      renderer.setRenderTarget(null)
+      group.visible=true
+    }
   },reflect(renderer,scene,drawWing=true,drawRear=true){
     if(!group.visible)return
     group.visible=false
     body.updateWorldMatrix(true,false)
     const saved=renderer.getRenderTarget()
-    if(drawRear){
-      shell.mirror(0)
-      eye.fromArray(rear.eye).applyMatrix4(body.matrixWorld)
-      dir.fromArray(rear.aim).applyMatrix4(body.matrixWorld)
-      view.position.copy(eye)
-      view.lookAt(dir)
-      view.updateMatrixWorld(true)
-      renderer.setRenderTarget(image)
-      renderer.render(scene,view)
-    }
-    if(drawWing){
-      shell.mirror(1)
-      wing.position.fromArray(side.eye).applyMatrix4(body.matrixWorld)
-      wing.lookAt(dir.fromArray(side.aim).applyMatrix4(body.matrixWorld))
-      wing.updateMatrixWorld(true)
-      renderer.setRenderTarget(roundImage)
-      renderer.render(scene,wing)
-    }
+    if(drawRear)renderer.render(scene,aimMirror(renderer,0))
+    if(drawWing)renderer.render(scene,aimMirror(renderer,1))
     shell.restore()
     renderer.setRenderTarget(saved)
     group.visible=true

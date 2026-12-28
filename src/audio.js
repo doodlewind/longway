@@ -1,13 +1,14 @@
 import {clamp,mod,rng,smooth} from './route.js'
+import {media} from './media.js'
 
 // All masters are local, original recordings generated for Longway.
 export const playlist=[
   ['daybreak','First Light'],['drift','Slow Water'],['pass','Above the Pass'],
   ['needles','Through the Pines'],['ebb','Afterglow']
 ]
-const base=import.meta.env?.BASE_URL||'/'
 const fadeTime=5.8
 const preloadTime=20
+const volumes={gain:.72,level:.55,nature:.82}
 
 function envelope(param,value,time,ramp=.15) {
   param.setTargetAtTime(value,time,ramp)
@@ -88,8 +89,10 @@ function scenery(c,destination){
     const set=(p,n)=>envelope(p,n,t,.128)
     const outside=v.cockpit?(v.open?.67:.36):1
     const wind=1+.187*Math.sin(t*.41)+.045*Math.sin(t*2.86)
-    if(boxer)set(boxer.playbackRate,clamp(v.rpm/2080,.49,2.32))
-    set(motor.gain,(.157+.049*run+.1*v.throttle)*(.55+.45*outside))
+    if(boxer){
+      set(boxer.playbackRate,clamp(v.rpm/2080,.49,2.32))
+      set(motor.gain,(.157+.049*run+.1*v.throttle)*(.55+.45*outside))
+    }
     set(head.frequency,533+830*outside+v.throttle*812+r.tunnel*324)
     set(echo.gain,r.tunnel*.62)
     set(tyres.gain,(.069+.094*r.falls+.029*v.brake)*run*(.36+.64*outside))
@@ -116,9 +119,7 @@ export class Sound {
     this.error=error
     this.enabled=false
     this.radio=true
-    this.gain=.72
-    this.level=.55
-    this.nature=.82
+    Object.assign(this,volumes)
     this.index=0
     this.offset=0
     this.version=0
@@ -127,9 +128,7 @@ export class Sound {
   }
   get title(){return playlist[this.index][1]}
   async decode(name) {
-    const r=await fetch(base+'sound/'+name+'.mp3')
-    if(!r.ok)throw new Error('Audio unavailable for '+name)
-    return this.ctx.decodeAudioData(await r.arrayBuffer())
+    return media('sound/'+name+'.mp3',async blob=>this.ctx.decodeAudioData(await blob.arrayBuffer()))
   }
   track(i){
     if(!this.tracks.has(i)){
@@ -138,14 +137,28 @@ export class Sound {
     }
     return this.tracks.get(i)
   }
-  open(context){
+  // The loading radio and the car share a single context, music bus and
+  // playing source. Don't run wind, tyres and engine loops under the cover.
+  openRadio(context){
     if(this.ctx)return
     const c=this.ctx=context||new AudioContext({latencyHint:'interactive'})
     const master=this.master=fader(c,c.destination,0)
-    this.env=scenery(c,master)
     this.bus=band(c,master,'lowpass',17000)
     this.speaker=band(c,this.bus,'highpass',49)
     this.music=fader(c,this.speaker,.5)
+  }
+  listen(context){
+    // The explicit play gesture can restore silent sliders. Don't
+    // override a saved zero when deciding whether to auto-start.
+    this.gain ||= volumes.gain
+    this.level ||= volumes.level
+    this.openRadio(context)
+    this.toggle(true)
+  }
+  open(context){
+    this.openRadio(context)
+    if(this.env)return
+    this.env=scenery(this.ctx,this.master)
     const engine=this.decode('boxer').then(b=>this.env.start(b)).catch(this.error)
     this.adjust()
     return engine
@@ -155,13 +168,13 @@ export class Sound {
     const t=this.ctx.currentTime
     envelope(this.master.gain,this.enabled&&!this.stopped?this.gain:0,t,.036)
     envelope(this.music.gain,this.level*.692,t)
-    envelope(this.env.gain,this.nature,t)
+    if(this.env)envelope(this.env.gain,this.nature,t)
   }
   toggle(on=!this.enabled) {
     this.enabled=on
     if(on){
-      this.open()
-      if(!this.stopped)this.ctx.resume().catch(this.error)
+      if(!this.ctx)this.open()
+      if(!this.stopped&&this.ctx.state!=='running')this.ctx.resume().catch(e=>this.error(e))
       if(!this.live&&this.radio&&!this.loading)this.play(this.index,this.offset,.9)
     }
     this.adjust()
@@ -170,13 +183,13 @@ export class Sound {
   suspend(){
     clearTimeout(this.idle)
     if(this.ctx&&(this.stopped||!this.enabled))this.idle=setTimeout(()=>{
-      if(this.stopped||!this.enabled)this.ctx.suspend().catch(this.error)
+      if(this.stopped||!this.enabled)this.ctx.suspend().catch(e=>this.error(e))
     },180)
   }
   pause(stop){
     this.stopped=stop
     if(!this.ctx)return
-    if(!stop&&this.enabled)this.ctx.resume().catch(this.error)
+    if(!stop&&this.enabled)this.ctx.resume().catch(e=>this.error(e))
     this.adjust()
     this.suspend()
   }
@@ -191,7 +204,7 @@ export class Sound {
   }
   async play(index,offset=0,cross=.54){
     const version=++this.version
-    this.loading=true
+    this.pending=index
     const c=this.ctx
     try{
       const buffer=await this.track(index)
@@ -210,14 +223,19 @@ export class Sound {
       // Crossfading sources keep their own references. Hold only the
       // playing master for most of the drive, especially at startup.
       for(const key of this.tracks.keys())if(key!==index)this.tracks.delete(key)
-    }catch(e){this.error(e)}
-    finally{if(version===this.version)this.loading=false}
+    }catch(e){
+      if(version!==this.version)return
+      // A failed skip shouldn't silence or relabel the playing song,
+      // or trigger another download on every frame of a crossfade.
+      if(this.live)this.live.retryAt=c.currentTime+10
+      this.error(e)
+    }finally{if(version===this.version)this.pending=undefined}
   }
+  get loading(){return this.pending!==undefined}
   next(step=1){
     if(!this.enabled)this.toggle(true)
     this.radio=true
-    this.index=mod(this.index+step,playlist.length)
-    this.play(this.index,0,.72)
+    this.play(mod((this.pending??this.index)+step,playlist.length),0,.72)
   }
   musicToggle(){
     if(!this.enabled&&this.radio){this.toggle(true);return}
@@ -227,7 +245,7 @@ export class Sound {
       if(!this.loading)this.play(this.index,this.offset,.35)
     }else{
       this.version++
-      this.loading=false
+      this.pending=undefined
       if(this.live)this.offset=clamp(this.ctx.currentTime-this.live.since,0,this.live.duration-.01)
       this.stopOld(.22)
     }
@@ -239,14 +257,18 @@ export class Sound {
     this.env.drive(v,r,at)
     envelope(this.speaker.frequency,v.cockpit?97:47,at)
     envelope(this.bus.frequency,v.cockpit?9130:17500,at)
+    this.advanceRadio(at)
+  }
+  advanceRadio(at=this.ctx?.currentTime){
+    if(!this.enabled||this.stopped)return
     const live=this.live
-    if(live&&this.radio&&!this.loading){
+    if(live&&this.radio&&!this.loading&&!(at<live.retryAt)){
       const remaining=live.duration-(at-live.since)
       const next=(this.index+1)%playlist.length
       if(remaining<fadeTime)this.play(next,0,fadeTime)
       else if(remaining<preloadTime&&!live.preloaded){
         live.preloaded=true
-        this.track(next).catch(this.error)
+        this.track(next).catch(()=>{}) // Retry at the actual transition.
       }
     }
   }

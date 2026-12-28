@@ -2,29 +2,51 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {surfaceMaps} from './press.js'
-const root=import.meta.env?.BASE_URL||'/'
-export async function assets(progress=()=>{},film=true){
+import {media,mediaSize} from './media.js'
+
+export async function assets(progress,film=true){
   const loader=new T.TextureLoader(),gltf=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  // Decode the local WebP maps while the terrain worker is running.
-  // The large aerial survey stays on demand so its full-resolution
-  // images never have to coexist in the bitmap cache.
-  const bitmap=new T.ImageBitmapLoader().setOptions({premultiplyAlpha:'none'})
-  const image=async url=>{
-    const pixels=await bitmap.loadAsync(url)
-    const t=new T.Texture(pixels)
-    t.needsUpdate=true
-    return t
+  // Keep the aerial survey as on-demand images so its full-resolution
+  // pixels never have to coexist in the bitmap cache.
+  async function texture(blob,bitmap){
+    if(bitmap){
+      const t=new T.Texture(await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'}))
+      t.needsUpdate=true
+      return t
+    }
+    const src=URL.createObjectURL(blob)
+    try{return await loader.loadAsync(src)}
+    finally{URL.revokeObjectURL(src)}
   }
   const a={},jobs=[]
-  const put=(name,p)=>jobs.push(p.then(value=>{a[name]=value;progress(Object.keys(a).length/jobs.length)}))
-  for(let name of ['targa','coat','portrait','honey','claret','gravel','basalt','granite']){
-    put(name,gltf.loadAsync(root+'models/'+name+'.glb').then(x=>x.scene))
+  let loaded=0,total=0,decoded=0,cached=0
+  const report=()=>progress?.({loaded,total,decoded,count:jobs.length,cached})
+  function put(name,path,decode){
+    const size=mediaSize(path)
+    total+=size
+    jobs.push(async()=>{
+      let previous=0,fromCache=0
+      a[name]=await media(path,decode,(value,hit)=>{
+        const bytes=Math.min(size,value)
+        loaded+=bytes-previous
+        cached-=fromCache
+        fromCache=hit?bytes:0
+        cached+=fromCache
+        previous=bytes
+        report()
+      })
+      decoded++
+      report()
+    })
   }
-  for(let name of ['chip','chip-n','seal','foam','powder','powder-n','scree','scree-n','talus','beds','splits','asphalt','asphalt-n','grass','meadow','pasture','rock','rock-n','ground','shale','shale-n','hide','flora','sprays','scrub','contact','slopes','ice','horizon','clouds','cirrus','karst','gorge','deposition','channels','firn','bars','soundings']){
+  for(const name of ['targa','coat','portrait','honey','claret','gravel','basalt','granite']){
+    put(name,'models/'+name+'.glb',async blob=>(await gltf.parseAsync(await blob.arrayBuffer(),'')).scene)
+  }
+  for(const name of ['chip','chip-n','seal','foam','powder','powder-n','scree','scree-n','talus','beds','splits','asphalt','asphalt-n','grass','meadow','pasture','rock','rock-n','ground','shale','shale-n','hide','flora','sprays','scrub','contact','slopes','ice','horizon','clouds','cirrus','karst','gorge','deposition','channels','firn','bars','soundings']){
     const relief=['slopes','ice','horizon','karst','gorge','deposition','channels','firn','bars','soundings'].includes(name)
-    const url=root+(relief?'terrain/':'textures/')+name+(relief&&name!=='horizon'&&name!=='soundings'?'.jpg':'.webp')
-    const request=!relief&&surfaceMaps.includes(name)?image(url):loader.loadAsync(url)
-    put(name,request.then(t=>{
+    const path=(relief?'terrain/':'textures/')+name+(relief&&name!=='horizon'&&name!=='soundings'?'.jpg':'.webp')
+    put(name,path,async blob=>{
+      const t=await texture(blob,!relief&&surfaceMaps.includes(name))
       t.wrapS=t.wrapT=T.RepeatWrapping
       // The negative bias and travelling sample grid already resolve the
       // broad faces. Keep grazing-angle filtering on the road and alpha
@@ -36,11 +58,21 @@ export async function assets(progress=()=>{},film=true){
       if(name==='contact')t.wrapS=t.wrapT=T.ClampToEdgeWrapping
       t.name=name
       return t
-    }))
+    })
   }
-  for(const file of ['massif','needles'])put(file,fetch(root+'terrain/'+file+'.bin').then(r=>r.arrayBuffer()).then(b=>new Uint16Array(b)))
-  put('sight',fetch(root+'terrain/sight.bin').then(r=>
-    new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()))
-  await Promise.all(jobs)
+  for(const name of ['massif','needles'])put(name,'terrain/'+name+'.bin',async blob=>new Uint16Array(await blob.arrayBuffer()))
+  put('sight','terrain/sight.bin',blob=>new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  report()
+  // Leave bandwidth for a requested song or photograph. With the whole
+  // survey in flight, a tap can otherwise wait behind dozens of images.
+  let next=0
+  async function load(){
+    while(next<jobs.length)await jobs[next++]()
+  }
+  try{await Promise.all(Array.from({length:3},load))}
+  catch(error){
+    next=jobs.length
+    throw error
+  }
   return a
 }
