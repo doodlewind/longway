@@ -35,10 +35,10 @@ try{
    const render=rt.render
    const mirrors=rt.world.auto.dash.reflect
    let rear=false,wing=false
-   rt.world.auto.dash.reflect=function(renderer,scene,drawWing=true){
-     rear=true
+   rt.world.auto.dash.reflect=function(renderer,scene,drawWing=true,drawRear=true){
+     rear=drawRear
      wing=drawWing
-     return mirrors.call(this,renderer,scene,drawWing)
+     return mirrors.call(this,renderer,scene,drawWing,drawRear)
    }
    const samples=[],stream=[]
    let priorStream=rt.streaming,leastAhead=Infinity
