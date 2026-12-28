@@ -127,7 +127,7 @@ try{
     await page.goto(URL_BASE+'?intro=0&view=2&paused&s=6340&quality='+(PHONE?'low':'medium'))
     await until(()=>window.endlessRoad?.started,undefined,120000)
     await settled()
-    assert.ok(!Array.from(requests).some(url=>/\/(flock|traveller|kea)(-|\.js)|\/1984\.mp3/.test(url)))
+    assert.ok(!Array.from(requests).some(url=>/\/(flock|traveller|kea)(-|\.)|\/1984\.mp3/.test(url)))
     await click('settings')
     await click('visitors')
     assert.equal(await read(()=>JSON.parse(localStorage.getItem('longway.prefs')).encounters),false)

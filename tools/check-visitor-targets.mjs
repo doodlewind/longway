@@ -11,7 +11,10 @@ await mkdir(OUT,{recursive:true})
 const browser=await (WEBKIT?webkit.launch():chromium.launch({channel:'chrome',args:['--mute-audio']}))
 try{
   const page=await browser.newPage({...devices['iPhone 15'],viewport:{width:932,height:430},deviceScaleFactor:2})
-  const errors=[]
+  const errors=[],workers=[]
+  page.on('worker',worker=>{
+    if(/\/flock\.worker[.-]/.test(worker.url()))workers.push(worker.url())
+  })
   page.setDefaultTimeout(120000)
   await watchGPU(page)
   await muteSpeakers(page,true)
@@ -55,6 +58,7 @@ try{
     drive.state.visits.ready('other')
   })
   await page.waitForFunction(()=>endlessRoad.drive.state.visits.ready('other'))
+  assert.deepEqual(workers,[],'The flock should not load before the approach')
   // Let two detached actors request asynchronous compilation together.
   await page.evaluate(()=>{
     for(const name of ['flock','kea'])endlessRoad.drive.state.visits.ready(name)
@@ -63,9 +67,10 @@ try{
   const record=await page.evaluate(()=>window.visitorTargets)
   const {passes,early,formats,retired}=record
   const primary=passes.filter(p=>p.primary)
-  await writeFile(OUT+'/'+(WEBKIT?'webkit':'chrome')+'.json',JSON.stringify({record,errors},null,2))
+  await writeFile(OUT+'/'+(WEBKIT?'webkit':'chrome')+'.json',JSON.stringify({record,workers,errors},null,2))
   console.log('Visitor passes',passes.length,'depth pipelines',formats.length,'early releases',early,'retired',retired)
   assert.deepEqual(errors,[])
+  assert.equal(workers.length,1)
   assert.equal(passes.length,6)
   assert.equal(primary.length,3)
   assert.ok(passes.every(p=>p.done)&&primary.every(p=>p.replaced))

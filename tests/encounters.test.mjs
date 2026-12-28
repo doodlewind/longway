@@ -8,7 +8,8 @@ import {stance} from '../src/stance.js'
 import {frame,LENGTH,LANE} from '../src/route.js'
 import {Visits,sites,touchdown,arrival,departure} from '../src/encounters/visits.js'
 import {create as kea} from '../src/encounters/kea.js'
-import {create as flock} from '../src/encounters/flock.js'
+import {assemble as flock} from '../src/encounters/flock.js'
+import {flockParts} from '../src/encounters/flock-parts.js'
 import {openTarga} from '../src/encounters/traveller.js'
 import {foley} from '../src/encounters/foley.js'
 import {deckCarrier} from '../src/deck.js'
@@ -281,8 +282,30 @@ test('The crossing always clears safely, including full throttle and a honk, and
   }
 })
 
+test('The flock transfers its indexed meshes and culling bounds once, sharing the leg shapes',()=>{
+  const {parts,transfer}=flockParts()
+  const received=structuredClone(parts,{transfer})
+  assert.ok(transfer.length>0&&transfer.every(buffer=>buffer.byteLength===0))
+  const animals=flock(received)
+  const distinct=new Set()
+  let triangles=0
+  animals.group.traverse(object=>{
+    if(!object.isMesh||!object.castShadow)return
+    const g=object.geometry
+    assert.ok(g.boundingSphere?.radius>0)
+    const sphere=g.boundingSphere.clone()
+    g.computeBoundingSphere()
+    assert.ok(sphere.equals(g.boundingSphere))
+    distinct.add(g)
+    triangles+=g.index.count/3
+  })
+  assert.equal(distinct.size,27)
+  assert.equal(triangles,114564)
+  assert.ok([...distinct].some(g=>g.attributes.position.array===received.sheep[0].body.arrays[0]))
+})
+
 test('The facing ewe sights the driver from either side of the centre stripe and all five contact patches are valid',()=>{
-  const animals=flock()
+  const animals=flock(flockParts().parts)
   for(const lap of [0,1]){
     const {v,tick,visits}=setup(sites(lap).crossing-127)
     tick(11.3)
