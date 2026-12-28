@@ -77,7 +77,11 @@ try{
     const send=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints})
     try{
       const {x,y,width,height}=await page.locator('#signal').boundingBox()
-      const first={x:86,y:333,id:1},second={x:x+width/2,y:y+height/2,id:2}
+      // The 1984 check rotated the phone. Start in the driving half
+      // of the current viewport, clear of the wheel and the tap targets.
+      const viewport=page.viewportSize()
+      const first={x:86,y:Math.round(viewport.height*.62),id:1}
+      const second={x:x+width/2,y:y+height/2,id:2}
       await send('touchStart',first)
       first.y+=83
       await send('touchMove',first)
