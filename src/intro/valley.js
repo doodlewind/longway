@@ -66,13 +66,14 @@ function crags(b,points,layer,epoch){
   }
 }
 
-function survey(b,atlas,epoch){
+function* survey(b,atlas,epoch){
   const data=new DataView(atlas)
   let base=0
   if(epoch===6)base=8+12*data.getUint32(0,true)+2*data.getUint32(4,true)
   const count=data.getUint32(base,true),indices=data.getUint32(base+4,true)
   const offset=base+8+count*12
   for(let i=0;i<indices;i++){
+    if(i&&i%6144===0)yield
     const j=base+8+12*data.getUint16(offset+2*i,true)
     const d=Math.exp(data.getUint16(j+4,true)/(128000*.046))
     const p=[data.getInt16(j,true)*d/18900,data.getInt16(j+2,true)*d/18900,-d]
@@ -110,10 +111,10 @@ function moraine(b,s,last){
   }
   return next
 }
-export function landscape(epoch,atlas){
+export function* landscape(epoch,atlas){
   const b=new Batch()
   const [,,stone,grass,,seal,lake]=palettes[epoch]
-  if(epoch>=5&&atlas)survey(b,atlas,epoch)
+  if(epoch>=5&&atlas)yield* survey(b,atlas,epoch)
   else{
     crags(b,alpine,0,epoch)
     crags(b,foothill,1,epoch)
@@ -126,9 +127,12 @@ export function landscape(epoch,atlas){
     [-4.188,0xc9ba98,M.verge],[-3.5,seal,M.road],[-3.349,0xffffff,M.line],[-3.199,seal,M.road],
     [0,seal,M.road],[3.199,0xffffff,M.line],[3.349,seal,M.road],[3.5,0xc9ba98,M.verge],[4.188]
   ]
-  let prior,bank
+  let prior,bank,rows=0
   for(let s=-16;s<440;s+=s<60?(epoch===6?1:epoch===5?2:4):epoch>=5&&s<180?3:8){
-    if(epoch>=5)bank=moraine(b,s,bank)
+    if(epoch>=5){
+      if(rows++%12===0)yield
+      bank=moraine(b,s,bank)
+    }
     const offset=(x,y=0)=>road(s,x,y)
     const r=bands.map(([u])=>offset(u))
     const i=s+56

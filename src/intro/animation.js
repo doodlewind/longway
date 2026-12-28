@@ -34,10 +34,7 @@ export function animator({plot,solid},notify){
     }
     if(stopped)return
     if(hold||canvas!==version){
-      // An offscreen draw queues a transfer to the document at the end
-      // of the worker's rendering step. Keep the old surface in front
-      // through that step, including after a raster-size change on seek.
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      await display.presented(canvas,hold)
       if(stopped)return
       version=canvas
       notify({type:'expose',solid:canvas!==plot,ticket:msg.ticket})

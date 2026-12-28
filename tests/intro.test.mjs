@@ -9,6 +9,7 @@ import {frame,LANE} from '../src/route.js'
 import {stance} from '../src/stance.js'
 import {sealHeight} from '../src/road-profile.js'
 import {wakeClock} from '../src/intro/clock.js'
+import {projector} from '../src/intro/projector.js'
 import {atRest,parked,take} from '../src/intro/take.js'
 import {layout as meters,dialSeat,instrumentPod,warningLamps} from '../src/instruments.js'
 import {activeArea} from '../src/intro/phone.js'
@@ -17,7 +18,7 @@ import {reveal,starter} from '../src/intro/reveal.js'
 import {handset,lock} from '../src/intro/grasp.js'
 import {targa} from '../src/intro/targa.js'
 import {landscape} from '../src/intro/valley.js'
-import {stride,surface} from '../src/intro/mesh.js'
+import {assembly,stride,surface} from '../src/intro/mesh.js'
 import {carPoint,focus,project,pixels,road,shot,station} from '../src/intro/bend.js'
 import {advanceTitle,chapter,projectTitle,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,nextTitleDeadline,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
 
@@ -54,6 +55,46 @@ test('The transferred canvas runs at film speed through timer jitter and rebases
   near(nextTitleDeadline(8037,due),8037+500/fps)
   near(nextTitleDeadline(8311,due),8311+1000/fps)
   near(nextTitleDeadline(10000,0),10000+1000/fps)
+})
+
+test('The wireframe cut reuses the submitted preview, while seeks and rotations wait for fresh pixels',async t=>{
+  const previous=globalThis.requestAnimationFrame
+  const queue=[],frames=[]
+  globalThis.requestAnimationFrame=fn=>queue.push(fn)
+  t.after(()=>{
+    if(previous)globalThis.requestAnimationFrame=previous
+    else delete globalThis.requestAnimationFrame
+  })
+  const plot={getContext:()=>({})},solid={}
+  const make=()=>projector(plot,solid,async()=>({
+    resize(){},draw(...args){frames.push(args)}
+  }))
+  const hot=make(),cut=eras[3].at
+  hot.resize(1920,1080)
+  await hot.prepare(26)
+  const pending=hot.presented(solid,false)
+  assert.equal(queue.length,1)
+  const flush=async promise=>{
+    assert.equal(queue.length,1)
+    queue.shift()()
+    assert.equal(queue.length,1)
+    queue.shift()()
+    await promise
+    assert.equal(queue.length,0)
+  }
+  await flush(pending)
+  assert.equal(await hot.render(cut,cut),solid)
+  assert.deepEqual(frames[0],frames[1])
+  assert.equal(hot.presented(solid,false),pending)
+  assert.equal(queue.length,0)
+  await flush(hot.presented(solid,true))
+  hot.resize(390,844)
+  await hot.render(cut,cut)
+  await flush(hot.presented(solid,false))
+  const cold=make()
+  cold.resize(1280,720)
+  await cold.render(cut,cut)
+  await flush(cold.presented(solid,false))
 })
 
 test('The supplemental clock sleeps on pause and falls back once if nested workers fail',t=>{
@@ -213,9 +254,24 @@ function bytes(name){
   const data=readFileSync(new URL('../src/intro/'+name+'.bin',import.meta.url))
   return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength)
 }
+test('A seek partway through staging finishes the same HD terrain and Targa exactly once',()=>{
+  for(const [mesh,data] of [[landscape,bytes('divide')],[targa,bytes('touring')]]){
+    const job=assembly(mesh(6,data))
+    for(let step=0;step<4;step++)assert.equal(job.step(),false)
+    const baked=job.finish()
+    assert.equal(job.step(),true)
+    assert.equal(job.finish(),baked)
+    const live=assembly(mesh(6,data))
+    let steps=0
+    while(!live.step())steps++
+    assert.ok(steps>=4&&steps<120)
+    assert.deepEqual(live.finish().bytes(),baked.bytes())
+  }
+})
+
 test('The low poly Targa has true flat faces. Later mesh batches keep the luggage and the same chase framing',()=>{
   const coach=bytes('touring'),atlas=bytes('divide')
-  const cars=[3,4,5,6].map(i=>targa(i,coach))
+  const cars=[3,4,5,6].map(i=>assembly(targa(i,coach)).finish())
   assert.ok(cars[0].triangles>=185&&cars[0].triangles<=240)
   assert.ok(cars[1].triangles>cars[0].triangles*2&&cars[2].triangles>8000)
   const flat=cars[0].bytes()
@@ -235,7 +291,7 @@ test('The low poly Targa has true flat faces. Later mesh batches keep the luggag
     for(const m of ['paint','tyre','chrome','tail','hide','glass'])assert.ok(appearances.has(surface[m]))
     assert.ok(Math.abs((Math.min(...xs)+Math.max(...xs))/3840-.427)<.025)
     assert.ok(Math.abs(Math.min(...ys)/1080-.55)<.024)
-    const land=landscape(3+i,atlas)
+    const land=assembly(landscape(3+i,atlas)).finish()
     assert.ok(land.triangles>400)
     assert.ok(land.values.every(Number.isFinite))
   }

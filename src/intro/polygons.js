@@ -1,6 +1,6 @@
 import {centre,right,up,axis,focus,dice,roll} from './bend.js'
 import {eras} from './timeline.js'
-import {stride,normalize,cross} from './mesh.js'
+import {assembly,stride,normalize,cross} from './mesh.js'
 import {bitmap} from './sprite.js'
 import {landscape,passing,waterHeight} from './valley.js'
 import {targa} from './targa.js'
@@ -47,7 +47,7 @@ export async function polygons(canvas){
   const load=url=>fetch(url).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
   // The first two generations of polygons have no network dependency.
   // A slow optional survey must never delay the wireframe flash.
-  let data,terrain,disposed=false
+  let data,terrain,packed=false,disposed=false
   const uploads=[]
   function sheet(url){
     const item={loaded:false}
@@ -64,7 +64,7 @@ export async function polygons(canvas){
     load(new URL('./touring.bin',import.meta.url)).then(bytes=>{data=bytes}),
     load(new URL('./divide.bin',import.meta.url)).then(bytes=>{terrain=bytes}),
     ...uploads.map(v=>v.ready)
-  ])
+  ]).then(()=>{packed=true})
   const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true,powerPreference:'low-power'})
   if(!gl)throw Error('WebGL 2 is unavailable on the loading canvas')
   const {
@@ -197,13 +197,17 @@ export async function polygons(canvas){
     }
     locations.set(p,{})
   }
+  function* build(era){
+    const valley=batch(yield* landscape(era,terrain))
+    yield
+    const car=batch(yield* targa(era,data))
+    return {valley,car}
+  }
   function meshes(era){
-    if(!locationsByEra.has(era)){
-      locationsByEra.set(era,{valley:batch(landscape(era,terrain)),car:batch(targa(era,data))})
-    }
+    if(!locationsByEra.has(era))locationsByEra.set(era,assembly(build(era)))
     return locationsByEra.get(era)
   }
-  meshes(3)
+  meshes(3).finish()
   let w,h,record,sun,lightFrame,skyFor
   function resize(width,height,index){
     // These are the raster heights of the original machines. The user's
@@ -216,7 +220,7 @@ export async function polygons(canvas){
     gl.activeTexture(gl.TEXTURE0)
     storage(photo,w,h)
     storage(zPlane,w,h,true)
-    record=meshes(index)
+    record=meshes(index).finish()
     if(index===6){
       storage(lake,768,512)
       storage(bed,768,512,true)
@@ -334,6 +338,9 @@ export async function polygons(canvas){
       image(1,'filmDepth',zPlane)
       screen()
     }
+    // The detailed surveys and body unpack over about two seconds.
+    // Only stage once the optional files have arrived or fallen back.
+    if(packed&&index>=4&&index<6&&time>3)meshes(index+1).step()
   }
   return {resize,draw,packing,dispose(){
     disposed=true

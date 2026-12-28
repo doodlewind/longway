@@ -190,20 +190,22 @@ const surfaces={
   amber:[0xfa6213,M.tail],ruby:[0xe51a0f,M.tail],prism:[0x771922,M.tail],reflector:[chrome,M.chrome],
   disc:[chrome,M.chrome],headlamp:[chrome,M.chrome]
 }
-function unpack(b,packed){
+function* unpack(b,packed){
+  let count=0
   for(const {name,vertices,normals,indices} of panels(packed)){
     const [col,kind]=surfaces[name]
     for(const i of indices){
+      if(++count%6144===0)yield
       const p=i*3,x=vertices[p],y=vertices[p+1],z=vertices[p+2]
       b.vertex(carPoint(x,y+(kind===M.blades?.005:0),z),
         [normals[p],normals[p+1],normals[p+2]],col,kind,[x,kind===M.blades?z:y])
     }
   }
 }
-export function targa(epoch,packed){
+export function* targa(epoch,packed){
   const b=new Batch(p=>carPoint(...p))
   const smooth=epoch>=5&&packed
-  if(smooth)unpack(b,packed)
+  if(smooth)yield* unpack(b,packed)
   else coachwork(b,epoch===3)
   for(const side of [-1,1]){
     if(epoch!==3||side>0)wheel(b,side,-spec.wheelbase*.5,epoch===3?8:smooth?28:12)

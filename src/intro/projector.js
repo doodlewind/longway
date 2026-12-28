@@ -3,22 +3,29 @@ import {raster} from './raster.js'
 import {rasterHeight} from './inks.js'
 import {chapter,eras} from './timeline.js'
 
-export function projector(plot,solid){
+const speed=16.2
+const loadScene=solid=>import('./polygons.js').then(({polygons})=>polygons(solid))
+// The worker hands its canvas to the document at the end of a rendering
+// step. One more callback confirms the new surface has been submitted.
+const transfer=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+
+export function projector(plot,solid,createScene=loadScene){
   const ctx=plot.getContext('2d',{alpha:false,desynchronized:true})
-  let width,height,draw,glass,current,geometry
+  let width,height,draw,glass,current,geometry,preview
   function resize(w,h){
-    width=w;height=h;current=geometry=null
+    width=w;height=h;current=geometry=preview=null
   }
   function prepare(t){
     if(t>=26&&!glass&&solid){
-      glass=import('./polygons.js').then(({polygons})=>polygons(solid)).then(scene=>{
+      glass=createScene(solid).then(scene=>{
         // Allocate and present the first wireframe behind the raster.
         // A newly mounted WebGL surface can otherwise flash a blank
         // backing store before the first draw reaches the compositor.
         if(t<eras[3].at){
           scene.resize(width,height,3)
-          scene.draw(3,eras[3].at,0)
+          scene.draw(3,eras[3].at,eras[3].at*speed)
           geometry=3
+          preview=transfer()
         }
         return scene
       })
@@ -27,11 +34,12 @@ export function projector(plot,solid){
   }
   async function render(t,seconds,rehearse=false){
     const index=chapter(t),change=current!==index
-    const motion=seconds*16.2
+    const motion=seconds*speed
     if(index>=3&&solid){
       const scene=await prepare(t)
       if(rehearse&&index>=5)await scene.packing
       if(geometry!==index){
+        preview=null
         scene.resize(width,height,index)
         geometry=index
       }
@@ -49,5 +57,11 @@ export function projector(plot,solid){
     current=index
     return index>=3&&solid?solid:plot
   }
-  return {render,resize,prepare,dispose(){glass?.then(scene=>scene.dispose(),()=>{})}}
+  // A normal cut can uncover the wireframe already behind the raster.
+  // Seeks and resized buffers must wait for their own pixels.
+  function presented(canvas,hold){
+    if(!hold&&canvas===solid&&preview)return preview
+    return transfer()
+  }
+  return {render,resize,prepare,presented,dispose(){glass?.then(scene=>scene.dispose(),()=>{})}}
 }
