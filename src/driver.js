@@ -2,7 +2,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three/webgpu'
 import {wgslFn,Fn,attribute,uniform,varying,cubeTexture,reflectVector,vec3,vec4,texture,uv,
   positionGeometry,normalGeometry,normalLocal,normalMap,positionView,vec2} from 'three/tsl'
-import {gripPose,armShader,armSlots,hub} from './grip.js'
+import {gripPose,armShader,armSlots,hub,fingerWeights} from './grip.js'
 import {propGrip} from './intro/grasp.js'
 import {cabinLight} from './cabin-light.js'
 
@@ -135,6 +135,7 @@ export function driver(a,body,original,cube){
   const top=a.portrait
   const inside=uniform(0)
   const pose=Array.from({length:armSlots},()=>new T.Matrix4())
+  fingerWeights(jacket)
   jacket.geometry.userData.armPose=pose
   const current=pose.map(m=>uniform(m)),previous=pose.map(m=>uniform(m.clone()))
   const look=new T.Group()
@@ -211,8 +212,9 @@ export function driver(a,body,original,cube){
     lastFlex.value.copy(flex.value)
     for(let i=0;i<pose.length;i++)previous[i].value.copy(pose[i])
   }
-  return {look,jacket,passenger,savePose,update(v){
+  return {look,jacket,passenger,savePose,reaching:false,update(v){
     const wheel=v.wheel||0
+    this.reaching=v.cockpit&&v.shift<1
     turn(pose,shaft.quaternion,wheel,v.cockpit,v)
     const left=v.intro?.leftHand
     if(left){

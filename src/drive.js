@@ -3,6 +3,7 @@
 // metres along the actual driven path, independently of the chapter clock.
 import {CRUISE,LANE,clamp,mix,relax,frame,noise} from './route.js'
 import {curvature,gripLimit,steeringRatio,wheelbase} from './steering.js'
+import {drivetrain,ignition,select,nextGear,transmission,mounts,speedLimit} from './gearbox.js'
 
 export const STEP=1/240, IDLE_RETURN=2.75
 export const handsOff=Object.freeze({steering:0,throttle:0,brake:0})
@@ -11,7 +12,7 @@ const {abs,sin,cos,max,min}=Math
 export function initial(s=0) {
   const road=frame(s)
   const speed=CRUISE/cos(road.yaw)
-  return {s,travel:s,time:s/CRUISE,speed,rpm:Math.round(speed*148),
+  return {s,travel:s,time:s/CRUISE,speed,...drivetrain(speed),
     offset:-LANE,steer:0,steering:0,wheel:0,brake:0,throttle:0,
     roll:0,bob:0,nod:0,accel:0,cruise:true,assistance:true,handsFree:IDLE_RETURN,
     open:false,color:0,cockpit:false}
@@ -30,28 +31,36 @@ export class Drive {
     this.seek(s)
   }
   seek(s) {
-    const {color,open,cockpit,assistance,speed,rpm}=this.state
-    const gear=this.gear
-    Object.assign(this.state,initial(s),{color,open,cockpit})
+    const {color,open,cockpit,assistance,speed,rpm,shift,shiftTo,shake,shiftId}=this.state
+    // A cut can land during the neutral traverse. Complete the requested
+    // change so the car won't be stranded between two slots.
+    const gear=shift<1?shiftTo:this.state.gear
+    Object.assign(this.state,initial(s),{color,open,cockpit,shake,shiftId})
     if(!assistance){
       this.pilot(false)
-      Object.assign(this.state,{speed,rpm})
+      Object.assign(this.state,drivetrain(speed,gear),{speed,rpm,shake,shiftId})
     }
     this.heave=suspension()
     this.bank=suspension()
     this.dive=suspension()
     this.lat=0
-    this.gear=assistance?3:gear
-    this.shift=0
     this.residual=0
     this.road=frame(s)
     this.state.visits?.reset(s)
     this.rate=0
     this.inputsHeld=false
   }
+  get gear(){return this.state.gear}
+  ignite(){ignition(this.state)}
+  shift(step){return this.select(nextGear(this.state,step))}
+  select(gear){
+    if(!select(this.state,gear))return false
+    this.pilot(false)
+    return true
+  }
   // Explicit manual mode stays manual. A nudge while cruising temporarily
   // takes the wheel and resumes the original pace after both hands lift.
-  pilot(on=!this.state.cruise) {
+  pilot(on=!this.state.assistance) {
     this.state.cruise=this.state.assistance=on
     this.state.handsFree=on?IDLE_RETURN:0
   }
@@ -63,9 +72,9 @@ export class Drive {
     }
     return this.state
   }
-  step({steering=0,brake=0,throttle=0}){
+  step({steering=0,brake=0,throttle=0,clutch=0}){
     const dt=STEP,v=this.state,road=this.road
-    const held=abs(steering)>.002||throttle>.002||brake>.002
+    const held=abs(steering)>.002||throttle>.002||brake>.002||clutch>.002
     if(held){
       v.cruise=false
       v.handsFree=0
@@ -91,12 +100,11 @@ export class Drive {
     const request=v.cruise?min(limit,clamp((cruiseSpeed-v.speed)*1.17,-2.25,2.18)):0
     const braking=max(clamp(brake),clamp(-request*.21-.11))
     v.brake=relax(v.brake,braking,17,dt)
-    const power=v.throttle*mix(3.8,1.99,clamp(v.speed/27))
-    const drag=v.cruise?0:(.053+.00055*v.speed*v.speed)*wheels
-    const force=v.cruise?request:power-v.brake*5.7-drag-road.pitch*5.8*wheels
-    v.accel=relax(v.accel,force,v.brake>.1?12:7.5,dt)
-    v.speed=clamp(v.speed+v.accel*dt,0,27.75)
-    if(v.speed===0&&v.accel<0)v.accel=0
+    const drag=(.067+.00064*v.speed*v.speed+road.pitch*5.8)*wheels
+    const force=transmission(v,dt,request,drag,road.pitch,clutch)
+    v.accel=relax(v.accel,force,v.shift<1?22:v.brake>.1?12:7.5,dt)
+    v.speed=clamp(v.speed+v.accel*dt,0,speedLimit)
+    if(v.speed===0&&v.accel<0||v.speed===speedLimit&&v.accel>0)v.accel=0
 
     // Low-speed bicycle response. Blend to a bounded lateral velocity above
     // walking pace. The verge gently pushes back before a tyre leaves the road.
@@ -150,21 +158,12 @@ export class Drive {
     // Static crossfall is in the wheel plane. Only the spring response
     // acts between that plane and the sprung body.
     v.roll=damp(this.bank,bank,9.1,.79,dt)
+    mounts(v,dt)
     const pitch=clamp(v.accel*.004,-.023,.014)
     const undulation=(then.pitch-road.pitch)/dt
-    v.nod=damp(this.dive,pitch-undulation*.047,9.8,.64,dt)
+    v.nod=damp(this.dive,pitch-undulation*.047,9.8,.64,dt)+v.kick*.005+v.tremor*.00043
     const ripple=noise(v.s*.264,10.14)-.5+.311*(noise(v.s*1.43,25.67)-.5)
     const bump=ripple*(.011+.036*shoulder)-.008*undulation*v.speed
-    v.bob=damp(this.heave,bump,13.8,.63,dt)
-
-    const ratio=[396,265,192,148,118]
-    this.shift-=dt
-    if(this.shift<=0){
-      const shaft=v.speed*ratio[this.gear]
-      if(shaft>3360&&this.gear<4){this.gear++;this.shift=.58}
-      else if(shaft<1670&&this.gear>0){this.gear--;this.shift=.42}
-    }
-    const revs=max(863+v.throttle*767+9*sin(v.time*5.7),v.speed*ratio[this.gear])
-    v.rpm=relax(v.rpm,revs,8,dt)
+    v.bob=damp(this.heave,bump,13.8,.63,dt)+v.tremor*.00067
   }
 }

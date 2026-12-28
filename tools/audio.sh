@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for info in 102:daybreak 126:drift 112:pass 133:needles 127:ebb 14:boxer; do
+for info in 102:daybreak 126:drift 112:pass 133:needles 127:ebb; do
   time=${info%:*}
   tag=${info#*:}
   file=(.cache/raw/music-"$time"s-*.wav)

@@ -1,5 +1,5 @@
 import {clamp} from './route.js'
-const driving=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'])
+const driving=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','KeyX'])
 const dead=(v,d=.109)=>Math.sign(v)*clamp((Math.abs(v)-d)/(1-d))
 
 export function input(canvas,action,gesture){
@@ -23,7 +23,7 @@ export function input(canvas,action,gesture){
       e.preventDefault()
       if(!e.repeat)action('driving')
       down.add(e.code)
-    }else if(!e.repeat&&action(e.code,e))e.preventDefault()
+    }else if(!e.repeat&&action(e.code.replace(/^Numpad([0-5])$/,'Digit$1'),e))e.preventDefault()
   })
   on(window,'keyup',e=>down.delete(e.code))
   on(canvas,'pointerdown',e=>{
@@ -51,14 +51,14 @@ export function input(canvas,action,gesture){
     if(tap)action('tap',e)
   })
   const has=(a,b)=>+(down.has(a)||down.has(b))
-  const buttons={0:'Space',2:'KeyC',3:'KeyR',4:'BracketLeft',5:'BracketRight',9:'KeyP'}
-  const sample={steering:0,brake:0,throttle:0}
+  const buttons={0:'Space',2:'KeyC',3:'KeyR',4:'BracketLeft',5:'BracketRight',9:'KeyP',12:'KeyE',13:'KeyQ'}
+  const sample={steering:0,brake:0,throttle:0,clutch:0}
   const last=[]
   const mapping=Object.entries({...buttons,10:'KeyL',11:'KeyB'})
   function read(){
     let pad
     for(const p of navigator.getGamepads?.()||[])if(p?.connected){pad=p;break}
-    let horizontal=0,accel=0,brake=0
+    let horizontal=0,accel=0,brake=0,clutch=0
     if(pad){
       const button=i=>pad.buttons[i]?.value||0
       for(const [i,code] of mapping){
@@ -69,10 +69,12 @@ export function input(canvas,action,gesture){
       horizontal=dead(pad.axes[0]||0)+button(15)-button(14)
       accel=dead(button(7),.035)
       brake=dead(button(6),.035)
-    }
+      clutch=button(1)
+    }else last.length=0
     sample.steering=clamp(has('ArrowRight','KeyD')-has('ArrowLeft','KeyA')+horizontal+pointer.x,-1,1)
     sample.throttle=Math.max(has('ArrowUp','KeyW'),pointer.speed,accel)
     sample.brake=Math.max(has('ArrowDown','KeyS'),-pointer.speed,brake)
+    sample.clutch=Math.max(+down.has('KeyX'),clutch)
     return sample
   }
   return {clear,read,dispose(){subs.abort()}}

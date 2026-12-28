@@ -7,6 +7,7 @@ import './style.css'
 
 const shortcutList=[
   ['Steer','A D', '← →'],['Accelerate / brake','W S','↑ ↓'],['Scenic Cruise','R'],
+  ['Shift down / up','Q','E'],['Select gear / neutral','1–5','0'],['Hold clutch','X'],
   ['Change camera','C'],['Targa top','G'],['Pause drive','Space'],
   ['Previous / next chapter','[ ]'],['Sound','M'],['Radio / next song','J','N'],
   ['Previous song','Shift N'],['Flash headlights','L'],['Horn','B'],
@@ -30,6 +31,7 @@ const touchHelp=`
     ${gestures}
     <ul>
       <li>${icon('steering')}<span>Scenic Cruise resumes after you lift. For manual driving, tap the wheel before you drag.</span></li>
+      <li>${icon('up')}<span>In manual, tap − or + beside the gear. From neutral (N), tap + for first. The driver operates the clutch.</span></li>
       <li>${icon('camera')}<span>Tap the camera to choose a view.</span></li>
       <li>${icon('horn')}<span>Tap the horn or headlight button when it appears. The wheel centre also sounds the horn.</span></li>
       <li>${icon('sound')}<span>Turn all sound on or off.</span></li>
@@ -69,7 +71,14 @@ const template=`
       <div class="divider"></div>
       ${button('lens','Camera (C)','camera','<span>Cinema</span>'+icon('arrow'),'aria-expanded="false" aria-controls="views"')}
     </div>
-    <section id="speed" aria-label="Speed"><b>65</b><small>km/h</small></section>
+    <section id="speed" aria-label="Speed and gear">
+      <div id="gears" role="group" aria-label="Five-speed gearbox">
+        <button type="button" id="lower" title="Shift down (Q)" aria-label="Shift down (Q)">−</button>
+        <output id="gear" aria-label="Gear"></output>
+        <button type="button" id="higher" title="Shift up (E)" aria-label="Shift up (E)">+</button>
+      </div>
+      <b>65</b><small>km/h</small>
+    </section>
   </div>
   <div id="track" role="group" aria-label="Route">
     <div id="rail"><div id="played"></div><i></i><em id="marker" hidden></em></div>
@@ -86,6 +95,7 @@ const template=`
       <p>1969 Porsche 912 Targa</p>
       <div class="swatches">${colours}</div>
       <button id="top" type="button" role="switch" aria-checked="false">Open roof<span class="toggle"></span></button>
+      <label>Vibration<input type="range" id="shake" min="0" max="100" step="1" aria-label="Chassis vibration"></label>
       <hr>
       <p>Sound</p>
       <div id="song">
@@ -101,6 +111,8 @@ const template=`
     </div>
     <div id="help" hidden>
       ${mobile?touchHelp:shortcutText+`
+      <p>Five-speed manual</p>
+      <div class="copy">Shift to take control. Select first with E or 1. Press 0 for neutral (N). The driver works the clutch unless you hold X. Press R to return to cruise.</div>
       <p>Drag to drive</p>
       <div class="copy">Drag sideways to steer, up to accelerate and down to brake. Release to let Scenic Cruise take the wheel.</div>`}
       <button type="button" id="back">${mobile?'Open settings':'Back to settings'}</button>
@@ -186,7 +198,7 @@ export function hud(app){
       signal.hidden=false
     }
   }
-  let taught=false,hintTimer,arrival,steering=false
+  let taught=false,hintTimer,arrival,steering=false,needsFirst=false
   function dismissHint(){
     if(hint.hidden)return
     clearTimeout(hintTimer)
@@ -239,6 +251,8 @@ export function hud(app){
   }
   function autoHide(delay=3200){
     clearTimeout(hideTimer)
+    // Keep the shift buttons reachable while the other thumb steers.
+    if(mobile&&!drive.state.assistance)return
     if(!active&&!app.paused&&!hovered&&!dragging&&!steering&&!tabFocus&&
       (hint.hidden||hint.hasAttribute('aria-hidden')))hideTimer=setTimeout(()=>setVisible(false),delay)
   }
@@ -295,6 +309,10 @@ export function hud(app){
   }
   function update(){
     const v=drive.state
+    const stopped=!v.assistance&&v.speed<.3&&v.shift===1&&v.pedal<.1&&v.throttle>.24
+    const wrongGear=stopped&&(!v.gear||v.gear>2)
+    if(wrongGear&&!needsFirst)notice(v.gear?'Shift down to first':'Select first gear')
+    needsFirst=wrongGear
     const d=mod(v.s,LENGTH)
     const part=chapterAt(d)
     encounters(v)
@@ -308,13 +326,18 @@ export function hud(app){
       speed.textContent=String(Math.round(v.speed*3.6))
       e.played.style.width=d/LENGTH*100+'%'
     }
-    const id=[app.paused,app.quality,director.mode,v.open,v.cruise,v.assistance,v.color,v.visits?.enabled,!!v.visits?.look,
+    const id=[app.paused,app.quality,director.mode,v.open,v.cruise,v.assistance,v.color,v.visits?.enabled,!!v.visits?.look,v.gear,v.shift<1,
       sound.enabled,sound.radio,sound.title,!!document.fullscreenElement].join('/')
     if(id===displayed)return
     displayed=id
     glyph(e.playing,app.paused?'play':'pause',(app.paused?'Resume':'Pause')+' drive (Space)')
     e.pilot.setAttribute('aria-pressed',v.cruise)
     mode.textContent=v.cruise?'Scenic Cruise':v.assistance?'Steering':'Manual'
+    const gear=String(v.gear||'N')
+    if(e.gear.textContent!==gear)e.gear.textContent=gear
+    e.lower.hidden=e.higher.hidden=v.assistance
+    e.lower.disabled=app.paused||v.shift<1||!v.gear
+    e.higher.disabled=app.paused||v.shift<1||v.gear===5
     const view=director.active(v)
     lens.textContent=lenses[view]
     e.top.setAttribute('aria-checked',v.open)
@@ -365,6 +388,7 @@ export function hud(app){
   }
   e.track.onpointercancel=()=>{dragging=false;clearRail();wake()}
   const click={
+    lower:()=>app.action('KeyQ'),higher:()=>app.action('KeyE'),
     full:()=>app.action('KeyF'),pilot:()=>app.action('KeyR'),playing:()=>app.action('Space'),
     sound:()=>app.action('KeyM'),top:()=>app.action('KeyG'),radio:()=>app.action('KeyJ'),
     music:()=>app.action('KeyJ'),next:()=>app.action('KeyN'),skip:()=>app.action('KeyN'),
@@ -375,6 +399,13 @@ export function hud(app){
     guide:()=>active===panel&&!e.help.hidden?close():open(panel,true)
   }
   for(const [key,fn] of Object.entries(click))e[key].onclick=fn
+  // A second touch while dragging the road doesn't produce a click.
+  for(const key of ['lower','higher'])e[key].onpointerdown=ev=>{
+    if(ev.pointerType==='touch'&&!ev.isPrimary&&!e[key].disabled){
+      ev.preventDefault()
+      click[key]()
+    }
+  }
   for(const b of bar.querySelectorAll('[data-view]'))b.onclick=()=>{app.camera(+b.dataset.view);close()}
   for(const b of bar.querySelectorAll('[data-chapter]'))b.onclick=()=>onLap(chapters[+b.dataset.chapter].start)
   for(const b of bar.querySelectorAll('[data-colour]'))b.onclick=()=>{
@@ -383,6 +414,11 @@ export function hud(app){
   }
   for(const b of bar.querySelectorAll('[data-quality]'))b.onclick=()=>app.preset(b.dataset.quality)
   const levels=['gain','level','nature']
+  e.shake.oninput=()=>{
+    drive.state.shake=Number(e.shake.value)/100
+    e.shake.style.setProperty('--fill',e.shake.value+'%')
+  }
+  e.shake.onchange=()=>app.redraw()
   for(const key of levels){
     const control=e[key]
     control.oninput=()=>{
@@ -392,7 +428,7 @@ export function hud(app){
       sound.adjust();update()
     }
   }
-  for(const zone of bar.querySelectorAll('nav,#track,#middle,.glass')){
+  for(const zone of bar.querySelectorAll('nav,#track,#middle,#gears,.glass')){
     zone.addEventListener('pointerenter',ev=>{if(ev.pointerType==='mouse'){hovered=true;wake()}})
     zone.addEventListener('pointerleave',()=>{hovered=false;autoHide()})
   }
@@ -437,6 +473,8 @@ export function hud(app){
       hovered=tabFocus=false
     },
     enable(clearView=0){
+      e.shake.value=Math.round(drive.state.shake*100)
+      e.shake.style.setProperty('--fill',e.shake.value+'%')
       for(const key of levels){
         e[key].value=Math.round(sound[key]*100)
         e[key].style.setProperty('--fill',e[key].value+'%')

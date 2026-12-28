@@ -14,28 +14,8 @@ import {switches} from './switches.js'
 import {bright,vinyl} from './trim.js'
 import {upholstery,rearGlass} from './upholstery.js'
 import {cabinLight} from './cabin-light.js'
+import {shifter} from './shifter.js'
 
-function knobTex(label,gloss){
-  const c=document.createElement('canvas')
-  c.width=320;c.height=320
-  const g=c.getContext('2d')
-  g.fillStyle='#12110f';g.fillRect(0,0,320,320)
-  g.font='bold 46px Arial'
-  g.textAlign='center'
-  g.fillStyle=g.strokeStyle='#f2ebd7';g.lineWidth=5
-  for(let i=0;i<3;i++){
-    const x=75+85*i
-    g.fillText(label[i],x,93)
-    g.fillText(label[i+3],x,264)
-    g.beginPath();g.moveTo(x,107);g.lineTo(x,212);g.stroke()
-  }
-  g.beginPath();g.moveTo(75,160);g.lineTo(245,160);g.stroke()
-  const tex=new T.CanvasTexture(c)
-  tex.colorSpace=T.SRGBColorSpace
-  const face=new T.MeshStandardNodeMaterial({map:tex,roughness:.202})
-  face.emissiveNode=gloss
-  return face
-}
 export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   const {mat}=finishes
   const oldWheel=original.getObjectByName('steering')
@@ -79,19 +59,6 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   switches(dashboard,a,light,metal,bakelite)
   const starter=ignition(dashboard,a,light,mat.badge,bakelite,cube)
   group.add(starter.assembly)
-  const radius=.036
-  const gloss=light.polish(2.31,.039,.169)
-  const shifter=new T.MeshStandardNodeMaterial({color:0x12110f,roughness:.202})
-  shifter.emissiveNode=gloss
-  piece(dashboard,new T.SphereGeometry(radius,48,32),shifter,0,.624,-.041)
-  const cap=new T.RingGeometry(0,.025,48,12)
-  const points=cap.attributes.position
-  for(let i=0;i<points.count;i++){
-    const r=Math.hypot(points.getX(i),points.getY(i))
-    points.setZ(i,Math.sqrt((radius+.00038)**2-r*r))
-  }
-  cap.computeVertexNormals()
-  piece(dashboard,cap,knobTex('R24135',gloss),0,.624,-.041).rotation.x=-1.072
   // The inner windscreen reveal and both A-pillars are built on the
   // glass in greenhouse.py. Stop the door cap at the actual pillar.
   for(const side of [-1,1]){
@@ -100,6 +67,7 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   consolidate(dashboard)
   group.add(dashboard)
 
+  const lever=shifter(body,original,bakelite,light)
   const shell=sightlines(original,bags)
   const image=target(rear.w,rear.h,true)
   image.isPlanar=true
@@ -131,12 +99,13 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
     renderer.setRenderTarget(index?roundImage:image)
     return lens
   }
-  return {group,mount,wheel,mirror,image,left,roundImage,view,shell,update(state){
+  return {group,mount,wheel,lever,mirror,image,left,roundImage,view,shell,update(state){
     const on=!!state.cockpit
     group.visible=on;oldWheel.visible=!on;mirrorGlass.visible=!on
     finishes.inside.value=on?1:0
-    if(!on)return
+    lever.update(state)
     light.open.value=state.open?1:0
+    if(!on)return
     dials.update(state)
     wheel.rotation.z=state.wheel||0
     // A sixth click carries the pointer past the printed frequency scale.

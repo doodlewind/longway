@@ -72,7 +72,7 @@ function forward(eye,tilt,fov){
 export function sightlines(original,bags){
   const body=original.parent
   const lenses=[frustum(rear),frustum(wing),
-    forward([-.322,1.126,.257],-.143,68),forward([-.22,1.153,-.674],.066,64)]
+    forward([-.322,1.126,.257],-.26,81),forward([-.22,1.153,-.674],.066,64)]
   const rig=new T.Matrix4(),clip=new T.Frustum()
   const batches=[]
   const limits=new T.Box3(),box=new T.Box3(),corner=new T.Vector3()

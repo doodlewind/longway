@@ -87,9 +87,10 @@ The hidden radio cut re-voices this game's own First Light recording
 with two pulse channels, triangle bass and noise. The horn, wings and
 strap effects were generated with Sound and edited for the drive.
 
-Endless Road's original radio recordings, base engine, starter, key and
-camera detents were generated with Sound for this drive. The mixer,
-arcade engine, road, wind and water synthesis run in Web Audio.
+Endless Road's original radio, engine, gearbox and tyre sounds,
+along with the starter, key and lens clicks, were generated with Sound.
+Web Audio mixes them with arcade engine, wind and water synthesis.
+The mix follows engine speed, throttle, clutch and camera position.
 
 Three.js and meshoptimizer are distributed under the MIT license.
 See THIRD-PARTY.txt beside this file for the copyright and license texts.

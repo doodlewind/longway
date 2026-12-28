@@ -20,6 +20,8 @@ The radio plays when you enter the drive if sound is enabled. Tap the song to pa
 
 V2 has a few rare roadside encounters. Turn **Settings → Roadside encounters** off at any time to have the road to yourself. On touchscreens, a small horn or headlight button appears when you can interact. The wheel centre also sounds the horn. On a gamepad press the left stick to flash or the right stick to honk. For a closer view of the luggage, leave the camera on Cinema when parking with the roof open.
 
+At the start of the road the flat-four cranks, catches and settles before the driver selects first. Pause the radio with **J** to hear the engine on its own.
+
 On a touchscreen, **drag left or right to steer, up to accelerate and down to brake**. Combine directions in a single drag. Lift your finger to let Scenic Cruise take over, or tap the steering wheel for sustained manual control. The guide fades away as you drive. Tap the road to reveal the controls and tap **?** for the guide. The camera changes your view, the speaker toggles sound, and the waves pause the radio. Tap a dot or drag along the route to change location.
 
 To run a local copy, use a recent Node.js release and npm from the project directory.
@@ -39,6 +41,9 @@ The car starts in Scenic Cruise. Cinema view changes the camera automatically. U
 | W / S or ↑ / ↓ | Accelerate and brake |
 | A / D or ← / → | Steer |
 | R | Toggle Scenic Cruise and sustained manual driving |
+| Q / E | Shift down or up and take manual control |
+| 1–5 / 0 | Select a gear directly or coast in neutral |
+| X | Hold the clutch pedal down |
 | C | Cycle Cinema, Chase, Driver, Bonnet, Touring and Portrait |
 | G | Open or close the Targa roof |
 | I | Replay the opening film |
@@ -50,7 +55,9 @@ The car starts in Scenic Cruise. Cinema view changes the camera automatically. U
 | H, F, ? | Hide or show controls, full screen, keyboard help |
 | Backtick | Frame rate, rendering time and streaming diagnostics |
 
-During cruise you can steer or brake briefly. Let go and cruise resumes after a short delay. Use **R** first to stay in control. Drag on the road to steer horizontally and accelerate or brake vertically. A standard gamepad uses the left stick and triggers.
+Scenic Cruise shifts for you, including during brief steering, throttle and brake inputs. Let go and cruise resumes after a short delay. For manual driving press **R** or make a shift. Select **Driver** with **C** to see the right hand work the dog-leg lever. From neutral (**N**), press **E** for first. **Q** from first selects neutral. The driver handles the clutch and matches revs unless you hold **X**. An unsafe downshift is refused. Press **R** to resume cruise.
+
+On touchscreens, tap the steering wheel for manual control and use **−** and **+** while dragging on the road. A standard gamepad uses the left stick and triggers, D-pad down/up to shift, and the right face button for the clutch. The vibration slider adjusts engine and shift motion. It defaults to zero when the browser requests reduced motion.
 
 ## The drive
 
@@ -64,7 +71,7 @@ At cruise speed the first 32.4 km take about half an hour. The road continues at
 | 15–20 min | [Silver Forest](https://endlessroad-alps.vercel.app/?s=16200) | [The gorge crossing](https://endlessroad-alps.vercel.app/?s=17684) |
 | 20–30 min | [West Coast](https://endlessroad-alps.vercel.app/?s=21600) | [Estuary and evening light](https://endlessroad-alps.vercel.app/?s=25208) |
 
-The URL accepts `s` in metres, `view` from 0 to 5 in camera order, and `quality=high`, `medium` or `low`. Add `paused`, `clean` or `debug` for a paused start, a hidden HUD or performance readouts.
+The URL accepts `s` in metres, `view` from 0 to 5 in camera order, and `quality=high`, `medium` or `low`. Add `paused`, `clean` or `debug` for a paused start, a hidden HUD or performance readouts. Add `rolling` to skip ignition at station zero. Later stations and chapter jumps always start with the engine running.
 
 ## Startup and repeat visits
 

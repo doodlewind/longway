@@ -1,4 +1,6 @@
 import {clamp,mod,rng,smooth} from './route.js'
+import {engine,readEngine} from './engine.js'
+import {band,envelope,fader,loop,output} from './mixer.js'
 import {media} from './media.js'
 
 // All masters are local, original recordings generated for Endless Road.
@@ -13,52 +15,8 @@ const fadeTime=5.8
 const preloadTime=20
 const volumes={gain:.72,level:.55,nature:.82}
 
-function envelope(param,value,time,ramp=.15) {
-  param.setTargetAtTime(value,time,ramp)
-}
-function fader(c,destination,value=1){
-  const gain=c.createGain()
-  gain.gain.value=value
-  gain.connect(destination)
-  return gain
-}
-function band(c,destination,type,cutoff,q=.7){
-  const filter=c.createBiquadFilter()
-  filter.type=type
-  filter.frequency.value=cutoff
-  filter.Q.value=q
-  filter.connect(destination)
-  return filter
-}
-function loop(c,buffer,dest,offset=0){
-  const node=c.createBufferSource()
-  node.buffer=buffer
-  node.loop=true
-  node.connect(dest)
-  node.start(0,offset)
-  return node
-}
-
-// Cross-splice the steady section, avoiding the start-up rev and tail.
-function engineLoop(c,source){
-  const sr=source.sampleRate
-  const from=Math.floor(sr*3.16)
-  const n=Math.floor(sr*8.72)
-  const blend=Math.floor(sr*.93)
-  const loop=c.createBuffer(source.numberOfChannels,n,sr)
-  for(let h=0;h<loop.numberOfChannels;h++){
-    const p=source.getChannelData(h),out=loop.getChannelData(h)
-    out.set(p.subarray(from,from+n))
-    for(let j=0;j<blend;j++){
-      const u=Math.PI*.5*smooth(0,blend,j)
-      out[j]=p[from+n+j]*Math.cos(u)+out[j]*Math.sin(u)
-    }
-  }
-  return loop
-}
-
-function scenery(c,destination){
-  const env=fader(c,destination)
+function scenery(c,destination,volume){
+  const env=fader(c,destination,volume)
   const buffer=c.createBuffer(2,c.sampleRate*7,c.sampleRate)
   const rand=rng(73429)
   for(let h=0;h<2;h++){
@@ -73,34 +31,23 @@ function scenery(c,destination){
     const source=loop(c,buffer,pan,offset)
     return {gain:gain.gain,tone:focus.frequency,pan:pan.pan,source}
   }
-  const tyres=wash(890,.71,.6)
+  const breeze=wash(1260,.52,.6)
   const air=wash(200,.89,4.21)
   const river=wash(852,.36,3.2)
   const hiss=wash(2600,.64,5.58)
   const swash=wash(340,.64,2)
-  const motor=fader(c,env,0)
-  const head=band(c,motor,'lowpass',1450)
-  const slap=c.createDelay(.3)
-  slap.delayTime.value=.123
-  const echo=fader(c,env,0)
-  motor.connect(slap);slap.connect(band(c,echo,'lowpass',1551))
-  let boxer
-  return {gain:env.gain,start(buffer){
-    boxer=loop(c,engineLoop(c,buffer),head)
-  },drive(v,r,t){
+  let motor
+  return {gain:env.gain,start(samples){
+    motor=engine(c,samples,env,buffer)
+  },drive(v,r,t,rejoin){
     const speed=v.speed,run=speed/18
     const set=(p,n)=>envelope(p,n,t,.128)
     const outside=v.cockpit?(v.open?.67:.36):1
     const wind=1+.187*Math.sin(t*.41)+.045*Math.sin(t*2.86)
-    if(boxer){
-      set(boxer.playbackRate,clamp(v.rpm/2080,.49,2.32))
-      set(motor.gain,(.157+.049*run+.1*v.throttle)*(.55+.45*outside))
-    }
-    set(head.frequency,533+830*outside+v.throttle*812+r.tunnel*324)
-    set(echo.gain,r.tunnel*.62)
-    set(tyres.gain,(.069+.094*r.falls+.029*v.brake)*run*(.36+.64*outside))
-    set(tyres.tone,512+197*run+146*r.falls)
-    set(air.gain,(.029+.091*run**1.59)*wind*outside*(1-r.tunnel*.78))
+    motor?.(v,r,t,rejoin)
+    set(breeze.gain,(.009+.039*run**1.7)*outside*wind*(1-r.tunnel*.81))
+    set(breeze.tone,841+351*run)
+    set(air.gain,(.016+.113*run**1.66)*wind*outside*(1-r.tunnel*.78))
     set(air.tone,90+run*128)
     const distance=r.cataract?r.cataract.s-r.d:200
     const spray=1/(1+(distance/19)**2)
@@ -121,6 +68,7 @@ export class Sound {
     this.onSong=onSong
     this.error=error
     this.enabled=false
+    this.rejoin=false
     this.radio=true
     Object.assign(this,volumes)
     this.index=0
@@ -150,10 +98,10 @@ export class Sound {
   openRadio(context){
     if(this.ctx)return
     const c=this.ctx=context||new AudioContext({latencyHint:'interactive'})
-    const master=this.master=fader(c,c.destination,0)
+    const master=this.master=fader(c,output(c),0)
     this.bus=band(c,master,'lowpass',17000)
     this.speaker=band(c,this.bus,'highpass',49)
-    this.music=fader(c,this.speaker,.5)
+    this.music=fader(c,this.speaker,this.level*.692)
   }
   listen(context){
     // The explicit play gesture can restore silent sliders. Don't
@@ -162,14 +110,23 @@ export class Sound {
     this.level ||= volumes.level
     this.openRadio(context)
     this.toggle(true)
+    // A permitted loading-radio gesture can fetch the starter in time
+    // for ignition. Leave the car completely silent under the cover.
+    this.samples??=readEngine(this.ctx).catch(()=>null)
   }
   open(context){
     this.openRadio(context)
-    if(this.env)return
-    this.env=scenery(this.ctx,this.master)
-    const engine=this.decode('boxer').then(b=>this.env.start(b)).catch(this.error)
+    if(this.ready)return this.ready
+    this.env??=scenery(this.ctx,this.master,this.nature)
+    this.ready=Promise.resolve(this.samples).then(b=>b||readEngine(this.ctx))
+      .then(b=>this.env.start(b)).catch(e=>{
+        // Keep the radio and wind alive. A new sound-on gesture can
+        // retry just the failed bank without spawning another mix.
+        this.ready=this.samples=null
+        this.error(e)
+      })
     this.adjust()
-    return engine
+    return this.ready
   }
   adjust(){
     if(!this.ctx)return
@@ -196,9 +153,10 @@ export class Sound {
     this.adjust()
   }
   toggle(on=!this.enabled) {
+    if(!on&&this.enabled)this.rejoin=true
     this.enabled=on
     if(on){
-      if(!this.ctx)this.open()
+      if(!this.ctx||this.env&&!this.ready)this.open()
       if(!this.stopped&&this.ctx.state!=='running')this.ctx.resume().catch(e=>this.error(e))
       if(!this.screening&&!this.live&&this.radio&&!this.loading)this.play(this.index,this.offset,.9)
     }
@@ -283,7 +241,8 @@ export class Sound {
   // when scheduling the same mix into an OfflineAudioContext.
   update(v,r,at=this.ctx?.currentTime){
     if(!this.ctx||!this.enabled||this.stopped)return
-    this.env.drive(v,r,at)
+    this.env.drive(v,r,at,this.rejoin)
+    this.rejoin=false
     envelope(this.speaker.frequency,v.cockpit?97:47,at)
     envelope(this.bus.frequency,v.cockpit?9130:17500,at)
     this.advanceRadio(at)

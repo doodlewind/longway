@@ -192,7 +192,7 @@ export class Director {
         shot.aim*=Math.min(1,shot.side/side)
       }
       shot.height=Math.min(shot.height,shot.boom?8.3:4.26-r.lamps*1.17)-this.nose*shot.back*.79
-      shot.back+=(forward?1:-1)*clamp((this.rise-18)*.066,-.48,.61)
+      shot.back+=(forward?1:-1)*clamp((this.rise-18)*.066,-.48,.61)+(v.surge||0)*1.4
       shot.tilt-=this.nose*.79
       // At the foot of a climb the lens can dip below the rear valance.
       // Ease into a minimum height, holding the aim point on the car.
@@ -204,6 +204,7 @@ export class Director {
     }else{
       if(shot.cockpit){
         Object.assign(shot,driverView(aspect,v))
+        shot.back+=v.surge||0
         shot.tilt-=v.nod*.26
       }
       shot.turn=(shot.turn||0)-v.steer*.24
