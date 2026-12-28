@@ -1,3 +1,5 @@
+import {lens} from './headlamp.js'
+
 // Rectilinear 35 mm still camera cropped to the display aspect ratio.
 // Distances and the diameter of the entrance pupil are in metres.
 const gate=.036
@@ -30,7 +32,8 @@ export function optics(shot={},aspect=16/9){
   // Use the windscreen or near shoulder for moving coverage. Inserts
   // use the lamp, the upper luggage or an explicit point on the car.
   const shoulder=along(Math.sign(side)*.467,.94,Math.sign(back)*.634)
-  const subject=height>1.44?along(0,1.597,.302):along(Math.sign(side)*.613,.665,Math.sign(back)*1.787)
+  const subject=height>1.44?along(0,1.597,.302):back<0?
+    along(Math.sign(side)*lens[0],lens[1],lens[2]):along(Math.sign(side)*.612,.55,1.99)
   const distance=shot.focus??(shot.subject?along(...shot.subject):
     shot.target?length:shoulder+(subject-shoulder)*close)
   if(distance<.25)return closed

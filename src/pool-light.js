@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import {uv,vec2,vec3,positionLocal,positionWorld,cameraPosition,cameraViewMatrix,wgslFn} from 'three/tsl'
+import {lens} from './headlamp.js'
 import {mount} from './bays.js'
 
 // Project the hull, cabin and cases from each ceiling light. Use a wider
@@ -25,9 +26,10 @@ fn throwLight(p:vec3f,axle:vec3f,axes:vec2f,grade:vec2f,lamps:f32,street:f32,bay
   let z=-off.x*axes.y-off.z*axes.x;
   // Two dipped beams from the centres of the glass, in car space.
   // Lift the verge side of the cutoff for left hand traffic.
-  let travel=z*grade.x+off.y*grade.y-1.805;
-  let y=(off.y*grade.x-z*grade.y-.665)/max(.115,travel);
-  let aim=(x+vec2f(.613,-.613))/max(.115,travel)+vec2f(.031,.007);
+  let forward=z*grade.x+off.y*grade.y;
+  let travel=forward-${-lens[2]};
+  let y=(off.y*grade.x-z*grade.y-${lens[1]})/max(.115,travel);
+  let aim=(x+vec2f(${lens[0]},-${lens[0]}))/max(.115,travel)+vec2f(.031,.007);
   let cone=exp(-4.242*aim*aim-vec2f(14.58*(y+.113)*(y+.113)));
   let hot=exp(-28.44*aim*aim-vec2f(116.*(y+.063)*(y+.063)));
   let tilt=clamp(-.24*aim,vec2f(.0),vec2f(.069));
@@ -50,7 +52,7 @@ fn throwLight(p:vec3f,axle:vec3f,axes:vec2f,grade:vec2f,lamps:f32,street:f32,bay
   if(fitting.w>0.&&bay.y<.1&&dot(off,off)<36.){
     let ray=fitting.xyz-p;
     let dx=vec3f(select(-${mount.x},${mount.x},bay.x>=0.),0.,0.);
-    let at=vec2f(x,travel+1.805);
+    let at=vec2f(x,forward);
     let near=coachShadow(at,ray+dx,axes,grade);
     let far=coachShadow(at,ray-dx,axes,grade);
     light-=vec2f(near,far)*fitting.w*.983;

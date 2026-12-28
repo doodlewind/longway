@@ -1,5 +1,6 @@
 import {wheelAngle,wheelbase} from './steering.js'
-import {stance,hub,tread,uprightHeight} from './stance.js'
+import {stance,hub,tread,uprightHeight,frontTrack,rearTrack,rollingRadius} from './stance.js'
+import dimensions from './coachwork.json' with {type:'json'}
 import {claret,honey,ties,strap,edging} from './luggage.js'
 import {beltHoles,buckleHeight,belting} from './belt.js'
 import {cameraPosition,cubeTexture,materialColor,mix,normalWorld,positionWorld,reflectVector,texture,vec3} from 'three/tsl'
@@ -111,12 +112,15 @@ function luggage(body,a,{rail:trim,brass,oak},cube){
   const rubber=metal(0x151516,.01,.84)
   leather.normalMap=a.hide
   for(const side of [-1,1]){
-    const x=side*.543
-    for(const z of [-.069,.671]){
-      block(rack,rubber,x,1.258,z,.062,.031,.080,.009)
-      sweep(rack,trim,[[x,1.232,z],[x,1.289,z],[x*.946,1.349,z],[x*.912,1.351,z]],.012)
-      block(rack,trim,x*1.04,1.247,z,.013,.041,.064,.006)
-      piece(rack,new T.SphereGeometry(.009,8,6),brass,x*1.052,1.251,z)
+    // The front foot is shorter and lower than the rear. Rake the
+    // rubber along the curved lands, with a few mm of compression.
+    for(const {x:land,y,z,depth} of dimensions.rackFeet){
+      const x=side*land
+      const boot=block(rack,rubber,x,y,z,.060,.025,depth,.006)
+      boot.rotation.z=-side*.57
+      sweep(rack,trim,[[x,y-.006,z],[x,1.289,z],[side*.514,1.349,z],[side*.495,1.351,z]],.012)
+      block(rack,trim,x+side*.026,y-.018,z,.013,.041,depth*.83,.005)
+      piece(rack,new T.SphereGeometry(.008,8,6),brass,x+side*.033,y-.013,z)
     }
     for(const z of [-.015,.619])block(rack,trim,side*.487,1.384,z,.014,.081,.021,.005)
     sweep(rack,trim,[[side*.491,1.355,-.082],[side*.491,1.35,.325],[side*.491,1.355,.684]],.009)
@@ -293,7 +297,7 @@ export function automobile(scene,a,cube,light) {
     const corner=(side<0?'L':'R')+(front?'F':'B')
     const wheel=original.getObjectByName('wheel'+corner)
     const upright=original.getObjectByName('upright'+corner)
-    steering.position.set(side*(front?.683:.673),hub,d*wheelbase*.5)
+    steering.position.set(side*(front?frontTrack:rearTrack)*.5,hub,d*wheelbase*.5)
     wheel.position.sub(steering.position)
     upright.position.sub(steering.position)
     pivot.add(wheel)
@@ -305,7 +309,7 @@ export function automobile(scene,a,cube,light) {
   }
   // Black enamel plate with a fine pressed surround.
   const plate=numberPlate()
-  for(const [z,y] of [[2.015,.388],[-1.988,.256]]){
+  for(const [z,y] of [[2.024,.456],[-1.988,.256]]){
     block(body,mat.rail,0,y,z,.361,.127,.012,.005)
     const mesh=piece(body,new T.PlaneGeometry(.356,.122),plate,0,y,z+.0068*Math.sign(z))
     if(z<0)mesh.rotation.y=PI
@@ -338,7 +342,7 @@ export function automobile(scene,a,cube,light) {
       contact.set(x,hub-tread,z).applyEuler(car.rotation)
       steering.position.y=uprightHeight(plane,contact)
       steering.rotation.y=front?wheelAngle(state.wheel||0,steering.position.x):0
-      pivot.rotation.x=-(state.travel??s)/.32
+      pivot.rotation.x=-(state.travel??s)/rollingRadius
     }
   }}
 }

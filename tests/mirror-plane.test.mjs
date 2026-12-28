@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Matrix4,PerspectiveCamera,PlaneGeometry,CircleGeometry,Vector3,Vector4} from 'three/webgpu'
-import {mirrorPlane} from '../src/rearview.js'
+import {mirrorPlane,wing} from '../src/rearview.js'
 
 for(const [name,shape,w,h,yaw] of [
   ['interior',new PlaneGeometry(.19,.052),.19,.052,0],
-  ['wing',new CircleGeometry(.0491,48),.0982,.0982,-.229]
+  ['wing',new CircleGeometry(.0491,48),.0982,.0982,Math.atan2(wing.normal.x,wing.normal.z)]
 ])test('Projecting the '+name+' mirror recovers face coordinates at display resolution',()=>{
   for(const aspect of [1,16/9,2.41]){
     const camera=new PerspectiveCamera(58.5,aspect,.026,41000)

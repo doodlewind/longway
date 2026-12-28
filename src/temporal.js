@@ -1,6 +1,7 @@
 import {contactPass} from './contact.js'
 import {fineExposure} from './fine-exposure.js'
 import {dropsPass} from './droplets.js'
+import {rollingRadius} from './stance.js'
 import {mirrorPlane} from './rearview.js'
 import {exposure,pupilSample} from './optics.js'
 // The primary view alone writes motion. A cubemap, wing mirror or water
@@ -536,7 +537,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     contact.create(current).draw(camera,frame)
     setup(current)
     values.set([jx,jy,camera.near,camera.far,+reset,exposure/Math.max(.012,dt),frame%16,strength])
-    values[8]=strength*speed*exposure/.32
+    values[8]=strength*speed*exposure/rollingRadius
     values[9]=focus?.distance||0
     values[10]=(focus?.spread||0)*width
     values[11]=Math.max(.63,w/width)

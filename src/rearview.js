@@ -3,9 +3,17 @@
 // Make a conservative index range for each. The paint, trim, seals,
 // backlight and upholstery retain the full exterior tessellation.
 import * as T from 'three/webgpu'
+import dimensions from './coachwork.json' with {type:'json'}
 
 export const rear={eye:[-.014,1.179,-.153],aim:[-.015,1.161,.832],fov:12.7,w:619,h:170,near:.067}
-export const wing={eye:[-.805,.947,-.346],aim:[-1.038,.859,1.05],fov:29,w:220,h:220,near:.037}
+// Aim the shared glass normal along the bisector between the driver's
+// eye and the road behind the door. Move the live reflection out of the cup.
+const {cup,axis}=dimensions.wingMirror
+const normal=new T.Vector3(...axis).normalize()
+const face=new T.Vector3(...cup).addScaledVector(normal,.009)
+const eye=face.clone().add(new T.Vector3(-.014,.005,.051))
+const aim=eye.clone().add(new T.Vector3(-.233,-.088,1.396))
+export const wing={face,normal,eye:eye.toArray(),aim:aim.toArray(),fov:29,w:220,h:220,near:.037}
 
 // Invert just the plane z=0, mapping clip XY back to centred local
 // texture coordinates. This also works for the angled circular glass.

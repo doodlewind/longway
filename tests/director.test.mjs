@@ -111,8 +111,8 @@ for(const sign of [-1,1]){
   // Outermost edge points in vehicle space, including the corners of
   // both cases and the tyre contact patches on each side of the Targa.
   for(const z of [-1,1])outline.push(
-    [sign*.766,-.004,z*1.134],[sign*.776,.32,z*1.44],
-    [sign*.44,.375,z*2.149],[sign*.764,.421,z*1.959],
+    [sign*.785,-.004,z*1.134],[sign*.785,.32,z*1.44],
+    [sign*(z<0?.329:.423),z<0?.367:.441,z<0?-2.032:2.131],[sign*.764,.421,z*1.959],
     [sign*.46,1.544,.3+z*.31],[sign*.405,1.723,.312+z*.271])
 }
 

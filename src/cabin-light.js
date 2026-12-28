@@ -7,18 +7,18 @@ const aperture=wgslFn(`
 fn throughGlass(point:vec3f,ray:vec3f,body:mat4x4f,open:f32)->f32{
   let p=(vec4f(point-body[3].xyz,0.)*body).xyz;
   let d=(vec4f(ray,0.)*body).xyz;
-  let front=(p.z+.685-1.372*(p.y-.91))/max(.001,1.372*d.y-d.z);
-  let rear=(1.176-p.z-1.61*(p.y-.898))/max(.001,d.z+1.61*d.y);
-  let side=(.642-p.x*sign(d.x))/max(.001,abs(d.x));
+  let front=(p.z+.661-1.45*(p.y-.911))/max(.001,1.45*d.y-d.z);
+  let rear=(1.412-p.z-2.24*(p.y-.982))/max(.001,d.z+2.24*d.y);
+  let side=(.691-.312*(p.y-.862)-p.x*sign(d.x))/max(.001,abs(d.x)+.312*d.y);
   let cap=(1.268-p.y)/max(.001,d.y);
   let s=p+side*d;
   let a=p+front*d;
   let b=p+rear*d;
   let t=p+cap*d;
-  let flank=min(min(s.y-.89,1.247-s.y),min(.503-s.z,s.z+.593-1.29*(s.y-.89)));
-  let winds=min(min(a.y-.922,1.245-a.y),.61-abs(a.x));
-  let back=min(min(b.y-.92,1.214-b.y),.581-abs(b.x));
-  let sky=min(.538-abs(t.x),min(t.z+.089,.411-t.z));
+  let flank=min(min(s.y-.883,1.19-s.y),min(.534+.292*(s.y-.862)-s.z,s.z+.387-.97*(s.y-.862)));
+  let winds=min(min(a.y-.921,1.248-a.y),.629-.28*(a.y-.91)-abs(a.x));
+  let back=min(min(b.y-.97,1.24-b.y),.513-abs(b.x));
+  let sky=min(.538-abs(t.x),min(t.z+.076,.594-t.z));
   let pane=max(max(flank,winds),back);
   return max(smoothstep(-.048,.078,pane),open*smoothstep(-.051,.066,sky));
 }`)

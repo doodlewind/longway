@@ -29,7 +29,7 @@ def curve(*knots,n=36,periodic=False,smooth=True):
     return (CubicSpline(t,p,bc_type='natural') if smooth else PchipInterpolator(t,p))(s)
 def grid(n,m):return np.meshgrid(span(n=n),span(n=m))
 pool=defaultdict(list)
-def patch(mat,p,out=None,uv=None,normal=None,group='shell'):
+def patch(mat,p,out=None,uv=None,normal=None,group='shell',shorter=False):
     p=np.asarray(p)
     v,u,_=p.shape
     cross=np.cross(np.gradient(p,axis=1),np.gradient(p,axis=0))
@@ -38,6 +38,11 @@ def patch(mat,p,out=None,uv=None,normal=None,group='shell'):
         flip=np.sum(cross*np.array(out))<0.
     if normal is None:
         normal=unit(-cross if flip else cross)
+        # Use the neighbouring ring's mean normal at the centre
+        # of a spun cap. Its angular derivative vanishes at the pole.
+        for k in (0,-1):
+            if np.array_equal(p[k].min(0),p[k].max(0)):
+                normal[k]=unit(normal[1 if k==0 else -2].mean(0))
         # Match derivatives on closed sweeps at the UV seam.
         for k in range(2):
             if np.allclose(p.take(0,axis=k),p.take(-1,axis=k),atol=.0001):
@@ -46,6 +51,13 @@ def patch(mat,p,out=None,uv=None,normal=None,group='shell'):
     if uv is None:uv=vec(*grid(u,v))
     n=np.arange(u*v).reshape(v,u)[:-1,:-1].ravel()
     idx=(n[:,None]+[0,1,u,u,1,u+1]).reshape(-1,3)
+    if shorter:
+        # Across the vertical ends of the wheel arches the two rows
+        # can almost line up. Connect the closest pair of corners.
+        a=np.sum((p[1:,:-1]-p[:-1,1:])**2,axis=2)
+        b=np.sum((p[1:,1:]-p[:-1,:-1])**2,axis=2)
+        change=(b<a).ravel()
+        idx.reshape(-1,6)[change]=n[change,None]+[0,1,u+1,0,u+1,u]
     if flip:idx=idx[:,::-1]
     pool[(group,mat)].append((p.reshape(-1,3),normal.reshape(-1,3),uv.reshape(-1,2),idx))
 def tube(mat,path,r=2,n=8,group='shell',up=None,uv=None):
@@ -64,7 +76,10 @@ def roll(mat,c,axis,profile,n=56,group='shell',span0=0,span1=2*pi,up=None,flip=F
     x=unit(np.cross(up,z)); y=np.cross(z,x)
     a=span(span0,span1,n+1)[:,None]
     d=cos(a)*x+sin(a)*y
-    p=np.asarray(profile)
+    p=np.array(profile,dtype=float)
+    # Collapse the last fraction of a millimetre into one point.
+    # A ring this small pinches into slivers in the 16-bit geometry.
+    p[p[:,0]<.16,0]=0.
     q=c+p[:,0,None,None]*d+p[:,1,None,None]*z
     patch(mat,q,out=flip,group=group,uv=project(q) if project else None)
 def bead(mat,c,d,r,group='shell',n=10,m=6):
@@ -92,16 +107,75 @@ def box(mat,c,size,r=0,group='shell',basis=None,n=2):
                 N=unit(p-t);p=t+N*radius
             if basis is not None:p=p@basis;N=N@basis
             patch(mat,p+np.array(c),out=sign<0,normal=N,group=group)
+def casting(mat,path,normal,width,height):
+    """A shallow chrome casting with a dark seat and bevelled face.
+
+    Mitre consecutive strokes in the tangent plane and narrow the
+    bevel on the inside of a tight bend. A tube of constant radius
+    doubles back through itself in the small script and numerals.
+    """
+    n=unit(np.asarray(normal))
+    steps=np.diff(path,axis=0)
+    steps-=np.outer(steps@n,n)
+    length=np.linalg.norm(steps,axis=1)
+    closed=np.linalg.norm(path[0]-path[-1])<.001
+    t=unit(steps)
+    a=np.vstack([t[-1 if closed else 0],t])
+    b=np.vstack([t,t[0 if closed else -1]])
+    side=unit(np.cross(n,a+b))
+    # Reserve 16% of the inside edge between the two mitres. Limit
+    # how fast the casting can widen after a tight turn.
+    previous=np.r_[length[-1 if closed else 0],length]
+    run=np.r_[length,length[0 if closed else -1]]
+    sine=np.abs(np.sum(a*side,axis=1))
+    cosine=np.maximum(.2,np.sqrt(np.maximum(0,1-sine*sine)))
+    limit=.42*np.minimum(previous,run)*cosine/np.maximum(sine,.001)
+    u=np.r_[0,np.cumsum(length)]
+    w=np.minimum(width,np.min(limit+.24*np.abs(u[:,None]-u),axis=1))/cosine
+    # Flat centre, soft rolled arrises, sharp undercut. Finish just
+    # inside the panel at the bottom of the seat.
+    across,depth=np.array([(-1.,-.41),(-1.,.19),(-.98,.26),(-.94,.71),
+                           (-.81,.94),(-.62,1.),(.62,1.),(.81,.94),
+                           (.94,.71),(.98,.26),(1.,.19),(1.,-.41)]).T
+    section=path[:,None]+(side*w[:,None])[:,None]*across[:,None]+n*height*depth[:,None]
+    # The tangent can turn sharply at a corner of a stamped letter.
+    # Keep the face normal fixed and carry the bevel around that turn.
+    normals=unit(n*width*np.gradient(across)[:,None]
+                 -side[:,None]*height*np.gradient(depth)[:,None])
+    patch(mat,section[:,1:-1],out=True,normal=normals[:,1:-1])
+    for edge in (slice(0,2),slice(-2,None)):
+        patch('shut',section[:,edge],out=True,normal=normals[:,edge])
+    if not closed:
+        for k,tip in [(0,-t[0]),(-1,t[-1])]:
+            cap=section[k]
+            patch(mat,np.stack([cap[:6],cap[:5:-1]]),tip)
+
+def check_faces(group,mat,p,n,faces):
+    """End a folded strip here, before tracing the occlusion field."""
+    a,b,c=faces.T
+    normal=np.cross(p[b]-p[a],p[c]-p[a])
+    facing=np.sum(normal*(n[a]+n[b]+n[c]),axis=1)
+    label=f'{group}/{mat}'
+    if not np.all(np.linalg.norm(n,axis=1)>.99):
+        raise ValueError(f'Missing surface normal on {label}')
+    wrong=np.flatnonzero(facing < -1.e-6)
+    if len(wrong):
+        raise ValueError(f'Inverted {label} face near {p[a[wrong[0]]]} mm')
+    # At a pole, two grid points refer to the same vertex. Emit
+    # a fan instead of a strip with alternating empty triangles.
+    return faces[np.linalg.norm(normal,axis=1)>1.e-7]
+
 def finish():
     meshes=[]
     for (group,mat),items in pool.items():
         ps,ns,uvs,idx=zip(*items)
         base=np.cumsum([0]+[len(p) for p in ps])
-        p=np.vstack(ps).astype('f')*.001
-        n=np.vstack(ns).astype('f')
+        p=np.vstack(ps)
+        n=np.vstack(ns)
         faces=np.vstack([f+o for f,o in zip(idx,base)]).astype('<u4')
         assert np.isfinite(p).all() and np.isfinite(n).all(),mat
-        meshes.append((group,mat,p,n,np.vstack(uvs).astype('f'),faces))
+        faces=check_faces(group,mat,p,n,faces)
+        meshes.append((group,mat,p.astype('f')*.001,n.astype('f'),np.vstack(uvs).astype('f'),faces))
     print(len(meshes),'batches,',sum(len(m[2]) for m in meshes),'vertices,',sum(len(m[-1]) for m in meshes),'triangles',flush=True)
     if '--quick' in sys.argv:colors=[np.full((len(m[2]),4),255,'u1') for m in meshes]
     else:

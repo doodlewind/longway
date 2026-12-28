@@ -2,85 +2,141 @@
 A cross section runs from the centre of the lid to a rolled outer sill."""
 from coach import *
 
-AX=1134
+# Shared with the live car. Convert metres to millimetres once.
+dimensions=json.loads((ROOT/'src/coachwork.json').read_text())
+AX=dimensions['wheelbase']*500
+HUB=dimensions['hub']*1000
+
+# The oblique metal ring follows the oval mouth of the wing. The
+# socket, reflector, flutes, adjusters and sheet use this same datum.
+light=dimensions['headlamp']
+LAMP_X,LAMP_Y,LAMP_Z=np.array(light['centre'])*1000
+LAMP_SCALE=np.array(light['radii'])/light['nominalRadius']
+def lampFrame(sign):
+    centre=vec(LAMP_X*sign,LAMP_Y,LAMP_Z)
+    x,y,z=light['axis']
+    axis=unit(vec(x*sign,y,z))
+    across=unit(np.cross(axis,[0,1,0]))
+    return centre,axis,across,np.cross(across,axis)
+
 # Slender steel wings. The first two stations are behind the horn grilles.
-wing=spline((-1920,538),(-1850,654),(-1750,777),(-1650,804),(-1360,826),(-1040,839),(-695,853),(-440,860),(130,859),(672,857),(1080,882),(1350,867),(1560,813),(1760,732),(1920,653),(2040,567))
-shoulder=spline((-1920,514),(-1810,601),(-1730,623),(-1380,642),(-890,667),(-530,674),(250,676),(750,678),(1220,645),(1640,609),(1890,579),(2040,514))
-breadth=spline((-1920,658),(-1850,729),(-1750,754),(-1600,773),(-1190,787),(-800,789),(0,780),(800,788),(1230,791),(1660,768),(1880,744),(1980,707),(2040,660))
-centre=spline((-1920,496),(-1830,545),(-1720,599),(-1540,696),(-1280,775),(-950,841),(-708,899),(-565,911),(770,915),(1165,990),(1320,985),(1440,951),(1630,870),(1840,745),(1970,643),(2040,565))
-bonnet=spline((-1920,376),(-1720,403),(-1350,458),(-940,532),(-730,572),(-540,605),(680,590),(1260,536),(1540,525),(2040,498))
+wing=spline((-1920,533),(-1870,594),(-1805,678),(-1740,748),(-1690,779),(-1630,788),
+            (-1510,801),(-1300,820),(-1040,840),(-754,854),(-440,860),(130,859),(672,856),(980,866),(1190,871),(1350,862),
+            (1510,839),(1690,787),(1870,706),(1980,643),(2040,602))
+shoulder=spline((-1920,481),(-1840,565),(-1740,607),(-1665,617),(-1380,660),(-890,686),(-530,685),
+                (250,676),(750,667),(1080,646),(1370,635),(1650,578),(1890,569),(2040,533))
+breadth=spline((-1920,622),(-1850,687),(-1750,738),(-1600,764),(-1190,784),(-800,779),
+               (0,773),(800,779),(1230,784),(1660,753),(1880,718),(1980,683),(2040,641))
+centre=spline((-1920,512),(-1830,575),(-1720,639),(-1540,727),(-1280,807),(-950,871),(-708,903),
+              (-565,911),(770,927),(1100,975),(1310,994),(1412,974),(1510,938),
+              (1632,885),(1740,827),(1850,757),(1960,678),(2015,631),(2040,605))
+bonnet=spline((-1920,390),(-1720,423),(-1350,494),(-940,569),(-730,605),(-540,615),
+              (690,560),(1100,501),(1270,468),(1360,484),(1470,498),(1650,499),(1870,474),(2040,456))
 def valley(z):
-    return (1-sm(-840,-485,z))*13+sm(735,1410,z)*16
+    return (1-sm(-814,-520,z))*(11+11*sm(-1702,-1245,z))+sm(733,1140,z)*(36+8*sm(1140,1285,z)-17*sm(1321,1411,z)-21*sm(1780,2040,z))
+def hoodPlan(x,z):
+    # Roll the centre of the bonnet into the top of the bumper.
+    # Use the same plan for the small enamel shield on the pressing.
+    return z-14.*(1-(x/bonnet(z))**2)*sm(-1660.,-1920.,z)
+def tailPlan(x,z):
+    # The quarter panel wraps forwards outside the engine lid.
+    # Its visible edge, folded return and shut lines share one plan.
+    return z+sm(1750.,2040.,z)*(22.-49.*(x/468.)**2-18.*sm(492.,585.,abs(x)))
 def screenFoot(u):
-    return 911-49*u**4,-686+154*u**2
+    return 911-48*u**4,-661+73*u**2+180*u**6
 def crown(x,z):
     # The scuttle curves down under the lower windscreen gasket.
     # Roll it out to meet the wing instead of continuing the centre
     # of the bonnet straight through the corners of the glass.
-    seat,along=screenFoot(x/682.)
+    seat,along=screenFoot(x/679.5)
     delta=seat-7.-(centre(along)-(x/bonnet(along))**2*valley(along))
     reach=sm(-537.,-21.,z-along)*(1.-sm(12.,391.,z-along))
     return centre(z)-(x/bonnet(z))**2*valley(z)+reach*delta
 def deck(x,z):
     # Taper the centre pressing to the width of the fresh-air intake
     # just below the screen. The crown stays continuous outside it.
-    rise=sm(-1231,-749,z)
+    rise=sm(-1298,-749,z)
     edge=lerp(288.,256.,rise)
     inset=(1-sm(edge-8.,edge+4.,abs(x)))*rise*(1-sm(-750,-730,z))
     return crown(x,z)-17.6*inset
+# The front arch is nearly elliptical. Behind the door the upper
+# corners have a fuller shoulder. Share the contour with the turned
+# lip and the wheelhouse, down through the short doglegs.
+def arch(z):
+    front=z<0
+    radius=np.where(front,355.,368.)
+    power=np.where(front,2.,2.37)
+    offset=np.where(front,6.,-3.)
+    dz=abs(z-np.where(front,-AX,AX)-offset)
+    return radius,power,dz
 def lip(z):
-    dz=abs(abs(z)-AX)
-    # semicircular crown flattens out into the doglegs
-    return np.where(dz<=356,320+360*sqrt(np.maximum(0,1-(dz/356)**2)),np.maximum(208,320-5.1*(dz-356)))
+    radius,power,dz=arch(z)
+    crown=HUB+340*sqrt(np.maximum(0,1-(dz/radius)**power))
+    return np.where(dz<=radius,crown,np.maximum(204,HUB-5.1*(dz-radius)))
+def dogleg(front,y):
+    # Where the rolled bumper meets the painted edge of the opening.
+    # Invert the same arch section used to trim the top of the wing.
+    z=-AX if front else AX
+    radius,power,_=arch(z)
+    reach=radius*(1.-(np.maximum(0.,y-HUB)/340)**2)**(1./power)
+    return AX-(6 if front else 3)+reach+np.maximum(0.,HUB-y)/5.1
+
+def rocker(z):
+    return 287.+.023*(z-16.)
 def sill(z):
     a=abs(z)
-    return 210+sm(1361,1515,a)*57+sm(1515,1760,a)*28+sm(1555,1840,a)*138
+    foot=rocker(np.clip(z,-705,705))-53
+    return foot+(np.where(z<0,272,332)-foot)*sm(1410,1531,a)+161*sm(1560,1840,a)
 def bottom(z):
-    fender=np.where(z<0,508*sm(-1660,-1691,z),539*sm(1730,1766,z))
-    return np.maximum(fender,np.maximum(lip(z),sill(z)))
+    fender=593*sm(1740,1783,z)
+    fold=np.where(z<0,425.,488.)*sm(1358.,1450.,abs(z))
+    return np.maximum.reduce((fender,lip(z),sill(z),fold))
 def sideX(y,z):
     a=np.maximum(0,wing(z)-y)
     # Tangent at the crown, nearly vertical at the rub strip.
-    q=np.minimum(1,a/193)
-    side=shoulder(z)+(breadth(z)-shoulder(z))*sqrt(np.maximum(0,2*q-q*q))
-    side-=31*(1-sm(208,593,y))**1.32+11*(1-sm(211,235,y))
-    delta=sqrt((abs(z)-AX)**2+np.maximum(0,y-320)**2)-357
+    q=np.minimum(1,a/(193-24*sm(-1700.,-1390.,z)*(1-sm(-930.,-580.,z))))
+    # A long roll into the rear shoulder. Keep the full quarter
+    # at the wheel lip and a tangent to the steel under the glass.
+    fall=sm(725.,1120.,z)*(1-sm(1520.,1830.,z))
+    arc=sqrt(np.maximum(0,2*q-q*q))*(1-.64*fall*(1-q)**2)
+    side=shoulder(z)+(breadth(z)-shoulder(z))*arc
+    foot=rocker(np.clip(z,-705,705))-53.
+    side-=30*(1-sm(foot,586,y))**1.32+9*(1-sm(foot,foot+26,y))
+    radius,power,dz=arch(z)
+    # A distance measured from the same superellipse as the opening
+    # keeps the rolled crease an even width through the upper corners.
+    rho=(dz/radius)**power+(np.maximum(0,y-HUB)/340)**2
+    delta=340*(sqrt(rho)-1)
     waist=sm(-1050,-605,z)*sm(887,529,z)
     side-=waist*(9.55*exp(-((y-386)/139)**2)-2.1*exp(-((y-676)/124)**2))
     # Shallow stamped recess under the door pull, and a slight convex
     # crown below the window line to turn the lower door into the sill.
-    well=((y-732)/46)**2+((z-418)/82)**2
+    well=((y-732)/46)**2+((z-430)/82)**2
     side-=15.6*(1-sm(.13,1.36,well))
     side+=6.82*waist*exp(-((y-523)/189)**2)
     # The rolled wing tucks behind the bumper where the wheel opening
     # meets the apron. Follow the pressed lip on both returns.
-    side-=112*sm(1470,1513,abs(z))*np.maximum(0.,(368.-y)/139.)**2
-    return side+16.2*exp(-((delta-4)/34)**2)-4.3*exp(-((delta+1)/5.1)**2)
+    turn=sm(1470,1513,abs(z))
+    side-=112*turn*np.maximum(0.,(368.-y)/139.)**2
+    side-=turn*sm(1678,1542,abs(z))*sm(419,318,y)*38
+    width=np.where(z<0,32.,48.)
+    flare=np.where(z<0,13.75,20.1)
+    return side+flare*exp(-((delta-6)/width)**2)-4.2*exp(-((delta+1)/5.1)**2)
 def hoodBand(t,z):
     # Share the folded wing's exact outer coordinate even down near the
     # lamps, where the rolled edge sits inside the nominal shoulder.
     x=lerp(bonnet(z),sideX(wing(z),z),t)
     # A short vertical return alongside the bonnet leaves a full
     # rectangular aperture for the grille at the bottom of the wing.
-    y0=deck(bonnet(z),z)+21*np.clip((-1744.-z)/176.,0,1)**1.86
-    y=lerp(y0,wing(z),t*t*(3-2*t))
+    y0=deck(bonnet(z),z)+12*np.clip((-1744.-z)/176.,0,1)**1.86
+    # Crown the rear quarter further outboard than the front wing.
+    # The rolled transition carries the lower backlight into the side.
+    roll=t-.53*t*(1-t)*sm(710,1090,z)*(1-sm(1272,1530,z))
+    y=lerp(y0,wing(z),roll*roll*(3-2*roll))
     y-=t*(1-t)**2*(.023*(shoulder(z)-bonnet(z))+10.)
     return x,y
 def press(x,y,z):
-    # Countersunk circular opening in the pressed wing. Push the sheet into
-    # the headlamp well behind its beaded chrome edge.
-    p=vec(x,y,z)
-    axis=unit(vec(.048*np.sign(x),.440,-.8967))
-    d=p-vec(np.sign(x)*613,665,-1787)
-    dot=np.sum(axis*d,axis=-1)
-    radial=np.linalg.norm(d-dot[...,None]*axis,axis=-1)
-    # Pull the wing to the machined rim on *both* sides. The folded
-    # return sits behind the reflector to avoid closing the opening.
-    weight=(1-sm(129,208,radial))*sm(-203,-88,dot)
-    tangent=-2-.27*np.maximum(radial-123,-14)
-    well=46*(1-sm(73,107,radial))
-    depth=weight*(dot-tangent+well)
-    return p-depth[...,None]*axis
+    return vec(x,y,tailPlan(x,z))
 
 def intake():
     x=span(-252,252,72)
@@ -102,25 +158,29 @@ def intake():
 
 def wingStations():
     # Circular resampling avoids long skinny edges at either end of the cut.
-    base=np.r_[-1920,-1917,span(-1694,-1672,29),-1692,-1668,-1661,span(-1910,-1580,54),span(-735,735,43),span(315,524,17),1734,span(1746,1766,23),1769,span(1520,2025,32),2035,2039,2040]
+    door=span(-735,735,43)
+    tail=span(1520,2025,32)
+    base=np.r_[-dogleg(True,425.),dogleg(False,488.),span(-1565,-1514,6),
+               door[(door<305)|(door>534)],span(315,524,17),
+               1734,span(1745,1783,26),1786,tail[(tail<1740)|(tail>1790)],2035,2039,2040]
     knots=span(-pi/2,pi/2,75)
-    z0=np.unique(np.r_[base,*[i*(AX+np.r_[-379,-375,-369,-363,-359,356*sin(knots),359,363,369,375,379]) for i in [-1,1]]])
+    def opening(z,width):
+        return z+np.r_[-width-26,-width-20,-width-12,-width-5,-width-2,
+                       width*sin(knots),width+2,width+5,width+12,width+20,width+26]
+    z0=np.unique(np.r_[base,opening(-AX+6,355),opening(AX-3,368)])
     return z0
 
 def wingSkin(sign):
     # Form one continuous sheet from the lip of the bonnet, over the
     # shoulder, down the side and to the folded edge of the wheel arch.
-    # The last rows are also the trim lines above the indicator lenses.
+    # The last rows carry the upper edge of the rear lamp housing.
     stations=wingStations()
     z=stations[:,None]
     t=np.unique(np.r_[(1-cos(span(0,pi,36)))*.5,[.181,.218,.249,.283,.327]])
-    # Keep the upper rows level where the aperture drops steeply at
-    # the outer end of a headlamp. Running the full section down there
-    # would fold two triangles back under the pressed lip.
-    u=t[1:]**1.26
-    top,low=wing(z),bottom(z)
-    pivot=lerp(lerp(top,low,.45),562.,sm(-1607,-1670,z)*sm(-1791,-1732,z))
-    y=np.where(u<.45,lerp(top,pivot,u/.45),lerp(pivot,low,(u-.45)/.55))
+    # Spread the rows out again as the wing pinches down to the
+    # tail lamps. Keep them distinct on the packed position grid.
+    u=lerp(t[1:]**1.26,span(n=len(t))[1:],.69*sm(1690.,2040.,z))
+    y=lerp(wing(z),bottom(z),u)
     side=press(sign*sideX(y,z),y,z)
     x,y=hoodBand(span(n=23),z)
     p=np.concatenate([press(sign*x,y,z),side],axis=1)
@@ -128,35 +188,123 @@ def wingSkin(sign):
     # Where the circular arch turns down into a dogleg two rows can
     # be less than half a millimetre apart in Z and 15 mm apart in Y.
     # Differentiate the side panel at a fixed height, decoupling its
-    # tangent from the cut line. Leave the shoulder and lamp pressings.
+    # tangent from the cut line. Retain the shoulder and the rear pressing.
     h=side[...,1]
     e=.4
     dy=(sideX(h+e,z)-sideX(h-e,z))/(2*e)
     dz=(sideX(h,z+e)-sideX(h,z-e))/(2*e)
-    rolloff=sm(6.,24.,wing(z)-h)*(1-sm(12,42,abs(abs(abs(z)-AX)-356)))
+    radius,_,dzEdge=arch(z)
+    rolloff=sm(6.,24.,wing(z)-h)*(1-sm(12,42,abs(dzEdge-radius)))
     panel=n[:,len(x[0]):]
     panel[:]=unit(lerp(panel,unit(vec(sign,-dy,-dz)),rolloff[...,None]))
-    # Continue the tangent of the annular seating beneath the turned rim.
-    # Neighbouring samples in the reflector well have a different tangent.
-    axis=unit(np.array([sign*.048,.440,-.8967]))
-    q=p-[sign*613,665,-1787]
-    axial=np.sum(q*axis,axis=-1)
-    spoke=q-axis*axial[...,None]
-    radial=np.linalg.norm(spoke,axis=-1)
-    weight=sm(99,116,radial)*(1-sm(129,143,radial))*sm(-28,-9,axial)
-    n=unit(lerp(n,unit(axis+.27*unit(spoke)),weight[...,None]))
     return p,n
 
-def wingReturn(sign,head):
+def fair_sheet(seed,join,normals):
+    """Bend an annular pressing around the lamp between fixed trim lines.
+    The cotangent Laplacian makes the bend independent of row spacing.
+    Clamp the tangent along the transverse join to the rest of the wing.
+    """
+    from scipy.sparse import coo_matrix,diags
+    from scipy.sparse.linalg import spsolve
+    rows,cols=seed.shape[:2]
+    p=seed.reshape(-1,3).copy()
+    j=np.arange(rows*cols).reshape(rows,cols)
+    a,b=j[:-1].ravel(),np.roll(j[:-1],-1,axis=1).ravel()
+    triangles=np.vstack([vec(a,b,a+cols),vec(a+cols,b,b+cols)])
+    i,j,k=triangles.T
+    area=np.linalg.norm(np.cross(p[j]-p[i],p[k]-p[i]),axis=1)
+    assert area.min()>.001
+    weight=np.bincount(triangles.ravel(),np.repeat(area,3))
+    i,j,k=(np.roll(triangles,n,axis=1).ravel() for n in range(3))
+    cot=np.sum((p[i]-p[k])*(p[j]-p[k]),axis=1)/np.repeat(area,3)
+    W=coo_matrix((cot,(i,j)),shape=(len(p),len(p))).tocsr()
+    W+=W.T
+    L=diags(1/sqrt(weight))@(diags(np.asarray(W.sum(1)).ravel())-W)
+    L=L[cols:-cols]
+    fixed=np.zeros(len(p),bool)
+    fixed[:cols]=fixed[-cols:]=True
+    q=np.arange(cols)[join]-cols
+    d=p[q-cols]-p[q]
+    p[q-cols]-=normals*np.sum(d*normals,axis=1,keepdims=True)
+    fixed[q-cols]=True
+    # The crown should rise straight off the top of the chrome ring.
+    # Ease that tangent constraint out before the shoulder and apron.
+    spring=np.zeros(len(p))
+    spring[cols:2*cols]=sm(708.,780.,p[:cols,1])**2
+    w=diags(spring[~fixed])
+    A=L[:,~fixed]
+    rhs=w@p[~fixed]-A.T@(L[:,fixed]@p[fixed])
+    p[~fixed]=spsolve((A.T@A+w).tocsc(),rhs)
+    return p.reshape(seed.shape)
+
+# Form a single curved annulus. Its inner edge is the oblique turned
+# flange of the bucket, its outer edge the real seams of the wing.
+def nose_signals(side):
+    path=curve((390,-1955),(476,-1936),(554,-1910),(640,-1862),
+               (712,-1799),(744,-1718),(758,-1621),n=44)
+    shape=CubicSpline(span(n=len(path)),path)
+    def lens(f,v):
+        x,z=np.moveaxis(shape(f),-1,0)
+        x=x-6*(v-.5)**2+sin(f*pi)*4
+        # The upper edge recedes into the wing. Ease off the corner
+        # where the amber end cap meets the straight rubber strip.
+        z=z+v*(6*(1-f)**4+23*(1-sm(.21,.65,f)))
+        z-=(13-39*(1-v))*sm(.781,1.,f)+9*sm(.971,1.,f)*sm(.85,1.,v)
+        y=lerp(432,515,v)-f-v*(1-sm(390,516,x))*5-3*sm(.19,.4,f)
+        return vec(x*side,y,z)
+    return lens
+
+def nose_lip(sign):
+    z=span(-1913,-1565,44)
+    x,y=hoodBand(0.,z)
+    return vec(x*sign,y,z)
+
+def nose(sign,section,normals):
+    lens=nose_signals(sign)
+    lower=lens(span(1,0,68),1.)
+    lip=nose_lip(sign)
+    end=np.argmin(abs(section[:,1]-lower[0,1]))
+    cross=section[:end+1]
+    # Join the indicator to the wing with a short steel return.
+    edge=section[end:]
+    f=span(n=10)[:,None,None]
+    v=np.clip((edge[:,1]-428.)/(edge[0,1]-428.),0.,1.)
+    line=lens(1.,v)
+    line[:,1]-=np.maximum(0,428.-edge[:,1])
+    q=lerp(edge,line,f)
+    q[:,:,0]+=sign*3.2*f[:,:,0]*(1-f[:,:,0])
+    side=unit(sign*np.cross(np.gradient(q,axis=1),np.gradient(q,axis=0)))
+    if side[...,0].sum()*sign<0:side=-side
+    side[0]=normals[end:]
+    patch('ivory',q,[sign,0,0],normal=side)
+    boundary=np.vstack([lip[:-1],cross,q[1:-1,0],lower])
+    joint=slice(len(lip)-1,len(lip)-1+len(cross))
+    c,axis,right,up=lampFrame(sign)
+    frame=np.array([sign*right,up])
+    xy=((boundary-c)@frame.T)/LAMP_SCALE
+    angle=-np.unwrap(np.arctan2(xy[:,1],xy[:,0]))
+    assert np.all(np.diff(angle)>0)
+    rim=c+129*((vec(cos(angle),-sin(angle))*LAMP_SCALE)@frame)+2*axis
+    t=span(n=24)[:,None,None]
+    p=fair_sheet(lerp(rim,boundary,t),joint,normals[:end+1])
+    n=unit(-sign*np.cross(np.roll(p,-1,axis=1)-np.roll(p,1,axis=1),np.gradient(p,axis=0)))
+    n[-1,joint]=normals[:end+1]
+    n[-1,joint.stop:joint.stop+len(q)-2]=side[1:-1,0]
+    patch('ivory',np.concatenate([p,p[:,:1]],axis=1),[sign,1,-1],
+          normal=np.concatenate([n,n[:,:1]],axis=1))
+
+def wingReturn(sign):
     p,n=wingSkin(sign)
     stations=wingStations()
     # End the join inside the rubber trim, which hides its seam. Follow
     # the actual pressing through the steep drop to the indicator.
     y=p[:,-1,1]
-    index=np.where((stations<-1660)&(y>=502))[0] if head else np.where((stations>1734)&(y>=535))[0][::-1]
+    index=np.where((stations>1734)&(y>=586))[0][::-1]
     def cut(a):
         return np.vstack([a[index[0]],a[index[1:],-1]])
-    return cut(p),cut(n)
+    knee=np.where((stations>1734)&(y<=488.))[0][-1]
+    side=slice(index[-1],knee-1,-1)
+    return cut(p),cut(n),p[side,-1],n[side,-1]
 
 def body():
     z0=wingStations()
@@ -164,46 +312,54 @@ def body():
         z=z0[:,None]
         ybot=bottom(z)
         skin,normals=wingSkin(sign)
-        patch('ivory',skin,[sign,1,0],normal=normals)
+        patch('ivory',skin,[sign,1,0],normal=normals,shorter=True)
         # Join the inboard lip of the wing down to the shut line.
-        cheek=skin[z0<-1744,0]
+        nose(sign,skin[0],normals[0])
+        lip=nose_lip(sign)
+        cheek=lip[lip[:,2]<-1744]
         x,_,zz=cheek.T
         patch('ivory',np.stack([cheek,vec(x,deck(x,zz)-2.,zz)]),[-sign,0,0])
         # Roll the arch return back into the inner wheelhouse.
         xb=sideX(ybot,z)
-        returns=press(sign*(xb-[0,3,9,24]),ybot+[0,-2,-3,-2],z)
-        patch('ivory',returns,[0,-1,0])
+        turn=sm(392,573,ybot)*(1.-sm(1498,1568,abs(z)))
+        returns=press(sign*(xb-[0,3,8,13]),ybot+[0,-2,-3,-3]+turn*[0,0,3,11],z)
+        patch('ivory',returns[z0<=1771.],[0,-1,0])
         # Keep a continuous black liner from the turned lip of the steel
         # to the bulkhead. An independently sampled arc left a crescent
         # of daylight through each wheelhouse on a low sightline.
-        r=np.where((z0>-1732)&(z0<1752))[0]
-        liner=vec(sign*(xb[r]-[24,109,191,233]),ybot[r]+[-2,12,21,23],z[r])
+        r=np.where(z0<1752)[0]
+        # Pull the liner up behind the edge, clear of the tyre under
+        # compression, and seal the high cut to the inboard wall.
+        clear=turn[r]*[0,47,54,48,42]
+        liner=vec(sign*(xb[r]-[13,39,105,191,233]),ybot[r]+[-2,3,12,21,23]+clear,z[r])
         liner[:,0]=returns[r,-1]
         liner[:,-1,0]=sign*510
         patch('black',liner,[0,-1,0])
         for axis in [-AX,AX]:
-            arch=liner[abs(z0[r]-axis)<=386,-1]
+            arch=liner[abs(z0[r]-axis)<=397,-1]
             lower=211+43*sm(1390,1510,abs(arch[:,2]))
             patch('black',np.stack([arch,vec(sign*510,lower,arch[:,2])]),[sign,0,0])
         # Painted ledges under glass and the door-edge seam.
-        outline=curve((-582,855),(-655,824),(-681,710),(-674,285),(-664,275),(-476,272),(245,271),(361,286),(436,427),(514,655),(527,796),(520,846),n=136,smooth=False)
+        outline=curve((-550,854),(-603,833),(-633,734),(-639,605),(-619,316),(-608,306),
+                      (-463,307),(262,322),(341,336),(421,457),(499,636),(542,792),(548,853),n=148,smooth=False)
         zz,yy=outline.T
         tube('shut',vec(sign*(sideX(yy,zz)+.5),yy,zz),2.25,n=6)
-        zline=span(-713,595,30)
+        zline=span(-619,594,38)
+        trim=rocker(zline)
         # Return the polished rim over the black strip instead of putting
         # all three profiles at the same outer tangent.
         for radius,offset,mat in [(12,0,'rubber'),(10.1,4.8,'chrome'),(6.3,10.1,'rubber')]:
-            p=vec(sign*(sideX(246,zline)+offset),246,zline)
+            p=vec(sign*(sideX(trim,zline)+offset),trim,zline)
             tube(mat,p,radius,12)
             for tip in (p[0],p[-1]):bead(mat,tip,None,[radius]*3,n=10)
         # flush circular access cover
-        a=span(0,2*pi,30);yy=265+35*sin(a);zz=638+35*cos(a)
+        a=span(0,2*pi,30);yy=301+37*sin(a);zz=654+37*cos(a)
         tube('shut',vec(sign*(sideX(yy,zz)+1.2),yy,zz),1.8,5)
         # Chrome handles and the lock barrels
         # Handle tapers into its front mounting. The lock faces outward
         # and the sprung button at the rear is concentric with its shroud.
-        z1,z2=326,490
-        pocket=sideX(747,307)
+        z1,z2=341,505
+        pocket=sideX(747,335)
         for end,zl in enumerate((z1,z2)):
             x=sign*(pocket-2)
             block=[20,34+12*end,31+22*end]
@@ -217,18 +373,18 @@ def body():
         p=vec(sign*x,745+v*1.95+h*sin(t),z)
         patch('chrome',p,out=sign<0)
         bead('chrome',p[0,0]+[-sign*10,0,0],None,[11,7.5,6])
-        base=[sign*(pocket+17),747,491]
+        base=[sign*(pocket+17),747,506]
         roll('chrome',base,[sign,0,0],[(18,0),(17,14),(14,18),(12,19),(11,17),(11,12)],n=28)
         roll('black',base,[sign,0,0],[(11,14),(10,17),(.01,17)],n=20)
         roll('rim',base,[sign,0,0],[(9,17),(9,23),(7,25),(.01,25)],n=20)
-        box('shut',[sign*(pocket+42.4),747,491],[1.7,9,2.2],.4)
+        box('shut',[sign*(pocket+42.4),747,506],[1.7,9,2.2],.4,n=1)
     # central decks, radiused shut gaps
     for front in [True,False]:
-        z=np.unique(np.r_[span(-1920,-464,75),-751,-749,-744,-739,-732,-729]) if front else span(710,2040,78)
+        z=np.unique(np.r_[span(-1920,-399,89),-751,-749,-744,-739,-732,-729]) if front else span(710,2040,78)
         t=np.r_[-1,-.994,span(-.985,.985,47),.994,1]
         x=bonnet(z)[:,None]*t
         if front:
-            edge=lerp(288.,256.,sm(-1231,-749,z))
+            edge=lerp(288.,256.,sm(-1298,-749,z))
             # Reserve support loops for the shoulders of the pressing.
             # Keep the same vertex order across every section.
             ribs=edge[:,None]+[-15.,-8.,-4.,0.,4.,11.]
@@ -241,15 +397,16 @@ def body():
         if front:
             # The scuttle turns down behind the windscreen gasket. Keep
             # the seal land, but clear the speaker basket and demisters.
-            _,foot=screenFoot(x/682.)
+            _,foot=screenFoot(x/679.5)
             y-=17.5*sm(8.,64.,z[:,None]-foot)*(1.-sm(506.,580.,np.abs(x)))
-        panel=vec(x,y,z[:,None])
+        panel=vec(x,y,tailPlan(x,z[:,None]))
         if front:
             # Roll the edge of the bonnet down to meet the top of the
             # bumper. Carry the support loops around the bend so that
             # the reflected sky rolls continuously over the pressing.
+            panel[:,:,2]=hoodPlan(x,z[:,None])
             a=panel[0]
-            b=vec(a[:,0],431,-1961+12*(a[:,0]/376)**2)
+            b=vec(a[:,0],431,-1971+16*(a[:,0]/390)**2)
             u=span(n=14)[1:,None,None]
             derivative=(a-panel[1])*3.15
             rolled=lerp(a,b,u*u*(3-2*u))+u*(1-u)*((1-u)*derivative-u*[0,-53,-3])
@@ -259,9 +416,9 @@ def body():
             # One continuous return around the upper corners of the
             # engine lid. Work in plan, then lay the gap on the crown.
             t=span(n=13)[1:-1,None]
-            side=span(1434,2040,52)
-            x=span(0,506,24)
-            z=1428-26*(x/bonnet(1428))**6
+            side=span(1496,2040,51)
+            x=span(0,469,25)
+            z=1479-10*(x/bonnet(1479))**6
             a=np.array([x[-1],z[-1]])
             b=a+[16.,-4.]
             d=np.array([bonnet(side[0]),side[0]])
@@ -269,7 +426,7 @@ def body():
             fillet=(1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d
             half=np.vstack([vec(x,z),fillet,vec(bonnet(side),side)])
             x,z=np.vstack([half[:0:-1]*[-1,1],half]).T
-            tube('shut',vec(x,deck(x,z)+.7,z),1.84,8,up=[0,1,0])
+            tube('shut',vec(x,deck(x,z)+.7,tailPlan(x,z)),1.84,8,up=[0,1,0])
             continue
         for sign in [-1,1]:
             zz=span(-1744,-722,64)
@@ -277,8 +434,9 @@ def body():
             seam=vec(x,deck(x,zz)+1.,zz)
             # Inboard of the lamp, the visible dark line follows
             # the upper edge of the turned wing right to the horn.
-            lip=wingSkin(sign)[0][z0<-1744,0]
-            seam=np.vstack([lip[0]+[0,-4,-19],lip+[0,.61,0],seam])
+            lip=nose_lip(sign)
+            lip=lip[lip[:,2]<-1744]
+            seam=np.vstack([nose_signals(sign)(0.,1.)+[sign*2,1,0],lip+[0,.61,0],seam])
             tube('shut',seam,1.63,7)
         z=-739
         x=span(-bonnet(z),bonnet(z),43)
@@ -286,40 +444,46 @@ def body():
         tube('shut',vec(x,deck(x,zz)+.4,zz),2.1,6)
     intake()
     # Floor, footwells, seat bulkhead, rear-quarter outer ledge
-    box('black',[0,206,0],[1312,52,2688],24)
+    # The floor widens into the sills between the axles only. Its
+    # fore and aft ends stop at the inner wall of each wheelhouse.
+    box('black',[0,206,0],[1018,52,2688],24)
+    box('black',[0,218,0],[1385,54,1470],24)
     box('black',[0,475,1021],[1100,572,483],60)
     box('black',[0,454,-960],[1055,512,550],35)
     box('leather',[0,799,992],[1246,105,549],49)
-    # Paint wraps under the engine lid and registration recess.
-    x=span(-502,502,44)
-    z=2039-2*sm(428,500,abs(x))
-    y0=565-15*(x/520)**2
+    # The lid folds under the top of the body-colour licence panel.
+    # Keep the edge on the exact transverse section of the deck.
+    width=bonnet(2040.)
+    x=span(-width,width,57)
+    z=tailPlan(x,2040.)
+    y0=deck(x,2040.)
     patch('ivory',vec(x,np.array([y0,y0-4,y0-12]),z+np.array([0,2.8,-7])[:,None]),[0,0,1])
-    # Rounded return, separate folded underside and lamp over the plate.
-    # The number plate is proud of a shallow pressing. Keep the face
-    # flat across the mounting bolts and roll its two ends into the
-    # bumper guards without a second inset around the registration.
-    yy=span(235,556,43)[:,None]
-    rear=z-33-52*(1-sm(224,303,yy))-10.4*(x/502)**2
-    rear+=2.67*np.cos((yy-338)/132)
+    # Broad lower return, rolling back under the car. A shallow recess
+    # leaves room for the number plate lamp and two fixing brackets.
+    yy=span(309,594,46)[:,None]
+    rear=2010.-27.*(x/width)**2-53*(1-sm(309,399,yy))+7*sm(510,594,yy)
+    rear+=2.4*np.cos((yy-424)/141)-1.52*sm(408,397,yy)
     patch('ivory',vec(x,yy,rear),[0,0,1])
     patch('ivory',vec(x,np.array([y0-12,y0-16,y0-20]),z+np.array([-7,-33,-65])[:,None]),[0,-1,.32])
-    tube('rubber',vec(x,y0-13,z-11),3.7,6)
-    box('chrome',[0,501,2012],[130,18,27],6,n=2)
-    box('prism',[0,493,2014],[118,7,19],2,n=1)
-    box('black',[0,387,2007],[374,136,8],4,n=2)
-    # Upper crossmember above the transverse silencer.
-    box('black',[0,406,1791],[1092,72,334],33,n=1)
-    box('ivory',[0,366,-1830],[1334,138,180],64)
+    tube('rubber',vec(x,y0-13,z-11),3.7,8)
+    box('chrome',[0,559,2015],[130,18,27],6,n=2)
+    box('prism',[0,551,2017],[118,7,19],2,n=1)
+    box('black',[0,456,2011],[374,136,12],4,n=2)
+    box('black',[0,482,1788],[1092,72,334],33,n=1)
+    box('ivory',[0,366,-1786],[1068,126,112],48)
     # Stamped inner returns. The unibody ends behind the polished guards.
     for s in [-1,1]:
         for d in [-1,1]:
             z=span(1509,1781,40)*d
             y0=bottom(z)
-            patch('ivory',vec(s*(sideX(y0,z)-23),np.stack([y0,np.minimum(y0,374+sm(1660,1775,abs(z))*78)]),z),[s,0,0])
-            box('black',[s*568,344,d*1647],[130,146,209],59)
+            # Leave a turned edge where the inner skirt meets the
+            # indicator, even as the return disappears into the wing.
+            inset=(374 if d<0 else 436)+sm(1660,1775,abs(z))*78
+            y=np.stack([y0,np.minimum(y0-1.,inset)])
+            patch('ivory',vec(s*(sideX(y0,z)-23),y,z),[s,0,0])
+            box('black',[s*568,344 if d<0 else 415,d*1647],[130,146,209],59)
     # Tank cap on the driver's front wing
-    a=span(0,pi*2,40);z=-923+91*cos(a);x=704+54*sin(a)
+    a=span(0,pi*2,40);z=-809+90*cos(a);x=698+46*sin(a)
     y=wing(z)-193*(1-sqrt(1-np.clip((x-shoulder(z))/(breadth(z)-shoulder(z)),0,1)**2))
     y=np.where(x<shoulder(z),hoodBand((x-bonnet(z))/(shoulder(z)-bonnet(z)),z)[1],y)
     tube('shut',vec(-x,y+.3,z),1.6,6)

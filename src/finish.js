@@ -1,3 +1,5 @@
+import dimensions from './coachwork.json' with {type:'json'}
+import {normal as lampAxis,across as lampRight,up as lampUp,scale as lampScale} from './headlamp.js'
 import {enamel} from './enamel.js'
 import {cameraProjectionMatrix,cameraViewMatrix,normalView,viewportSize,output} from 'three/tsl'
 import * as T from 'three/webgpu'
@@ -34,7 +36,7 @@ function sidewall(){
   ctx.textBaseline='middle'
   ctx.font='bold 60px Arial'
   ctx.letterSpacing='6px'
-  for(const [word,at] of [['165 HR 15',78],['CLASSIC',685],['RADIAL',1211],['TUBELESS',1660]]){
+  for(const [word,at] of [['185/70 VR15',78],['CLASSIC',685],['RADIAL',1211],['TUBELESS',1660]]){
     ctx.fillStyle='#0a0a0c';ctx.fillText(word,at,66,302)
     ctx.fillStyle='#292a2e';ctx.fillText(word,at-2,63,302)
   }
@@ -51,7 +53,7 @@ function sidewall(){
 // around the contact band, with narrow transverse cuts on the shoulders.
 const treadPattern=wgslFn(`
 fn treadPattern(st:vec2f) -> vec3f{
-  let v=st.y*19.-8.;
+  let v=st.y*20.-10.;
   let turn=st.x*72.;
   let side=abs(v);
   let stamp=turn*.5+step(0.,v)*.235;
@@ -127,27 +129,30 @@ fn bodyCoordinates(p:vec3f,m:mat4x4f)->vec3f {
 }
 `)
 
-// The 12 mm louvre pitch on the falling engine cover can project to
+// The 16 mm louvre pitch on the falling engine cover can project to
 // less than two pixels. Estimate its span perpendicular to a slat.
 // This carries the same average radiance onto the bar and the gap.
+const {height,camber,pitch,centre}=dimensions.grille
 const grillePitch=wgslFn(`
 fn louvres(eye:vec3f,p:vec3f,body:mat4x4f,focal:f32) -> vec4f{
   let toward=eye-p;
   let q=(vec4f(p-body[3].xyz,0.)*body).xyz;
-  let dz=q.z-1.584;
+  let dz=q.z-${centre};
   // Cubic fit of the tube centres on deck(x,z) + 10 mm in brightwork.py.
-  let curve=.058345+.0066976*dz;
+  let bow=vec3f(${camber});
+  let rise=vec4f(${height});
+  let curve=bow.x+dz*(bow.y+dz*bow.z);
   let x=2.*curve*q.x;
-  let tilt=.4651+dz*(.85952+.5589*dz)+.0066976*q.x*q.x;
+  let tilt= -(rise.y+dz*(2.*rise.z+3.*rise.w*dz))+(bow.y+2.*bow.z*dz)*q.x*q.x;
   let axis=body[0].xyz-x*body[1].xyz;
   let across=body[1].xyz+tilt*body[2].xyz+x*body[0].xyz;
-  let height=.902319-dz*(.4651+dz*(.42976+.1863*dz))-curve*q.x*q.x;
+  let height=rise.x+dz*(rise.y+dz*(rise.z+rise.w*dz))-curve*q.x*q.x;
   let norm=max(.012,length(cross(toward,axis)));
   let facing=dot(toward,across);
-  let pitch=.012*focal*abs(facing)/(norm*max(.1,length(toward)));
+  let pitch=${pitch}*focal*abs(facing)/(norm*max(.1,length(toward)));
   // Project both slats and backing onto their shared mean surface.
   let shift=(height-q.y)*dot(toward,body[2].xyz)/max(.02,facing);
-  return vec4f(pitch,tilt,x,(dz+shift)/.012);
+  return vec4f(pitch,tilt,x,(dz+shift)/${pitch});
 }
 `)
 const grilleBlend=wgslFn(`
@@ -165,10 +170,10 @@ fn gainCycles(p:vec4f)->vec2f{
 // Solve the short falloff in the same plane as the two reflector bowls.
 const lampContact=wgslFn(`
 fn lampSeat(p:vec3f,ambient:f32)->f32 {
-  let delta=vec3f(abs(p.x),p.yz)-vec3f(.613,.665,-1.787);
-  let axis=normalize(vec3f(.048,.440,-.8967));
-  let h=dot(axis,delta);
-  let radius=length(delta-h*axis);
+  let delta=vec3f(abs(p.x),p.yz)-vec3f(${dimensions.headlamp.centre});
+  let h=dot(vec3f(${lampAxis}),delta);
+  let uv=vec2f(dot(delta,vec3f(${lampRight})),dot(delta,vec3f(${lampUp})));
+  let radius=length(uv/vec2f(${lampScale}));
   let annulus=smoothstep(.117,.128,radius)*(1.-smoothstep(.146,.171,radius));
   let support=annulus*smoothstep(-.029,-.006,h)*(1.-smoothstep(.002,.01,h));
   let gap=max(0.,radius-.129);
@@ -360,7 +365,11 @@ export function finishes(a,cube,light,bodyMatrix){
   const oxidised=coverPlate.add(coverFill.mul(coverFill.g.smoothstep(.129,.284).mul(.024).add(.045))).mul(blend.y)
   const replace=k=>vec4(mix(output.rgb,oxidised,k),output.a)
   mat.grille.outputNode=replace(grille)
-  mat.grilleSilver.outputNode=replace(grille.mul(uv().y.oneMinus()))
+  // Beyond the ends of the dark inlet the slats sit on ivory.
+  // Leave those ends reflective and keep the cross braces recessed.
+  const bridge=relative.z.greaterThan(1.44).select(uv().y,0.)
+  const blades=grille.mul(relative.x.abs().smoothstep(.401,.418).oneMinus())
+  mat.grilleSilver.outputNode=vec4(mix(output.rgb,oxidised,blades).mul(bridge.mul(-.71).add(1)),output.a)
   metal('shut',0x070708,.04,.84)
   metal('leather',0x1b1816,.02,.57,0,true)
   metal('hide',0x262323,.01,.65,0,true)
@@ -431,8 +440,8 @@ export function finishes(a,cube,light,bodyMatrix){
   const coords=uv().mul(2).sub(1)
   const flute=flutes(coords)
   const sign=relative.x.sign()
-  const right=vec3(sign.mul(.99857),0,.05346)
-  const up=vec3(sign.mul(-.0235),.898,.439)
+  const right=vec3(sign.mul(lampRight[0]),0,lampRight[2])
+  const up=vec3(sign.mul(lampUp[0]),lampUp[1],lampUp[2])
   const ripple=body.mul(vec4(right.mul(flute.x).add(up.mul(flute.y)),0)).xyz
   const ray=reflectVector.add(ripple).normalize()
   const sight=vec4(view,0).mul(body).xyz

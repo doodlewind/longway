@@ -8,16 +8,16 @@ test('The two front tyres turn about one point on the rear axle',()=>{
   for(const sign of [-1,1])for(const amount of [.03,.75,gripLimit]){
     const shaft=amount*sign
     const radius=1/curvature(shaft)
-    const inner=wheelAngle(shaft,-sign*.683)
-    const outer=wheelAngle(shaft,sign*.683)
+    const inner=wheelAngle(shaft,-sign*.687)
+    const outer=wheelAngle(shaft,sign*.687)
     assert.ok(Math.abs(inner)>Math.abs(shaft/steeringRatio))
     assert.ok(Math.abs(outer)<Math.abs(shaft/steeringRatio))
-    for(const x of [-.683,.683]){
+    for(const x of [-.687,.687]){
       const centre=wheelbase/Math.tan(wheelAngle(shaft,x))-x
       assert.ok(Math.abs(centre-radius)<1e-9)
     }
   }
-  assert.equal(wheelAngle(0,.683),0)
+  assert.equal(wheelAngle(0,.687),0)
 })
 
 test('Tyre curvature drives world heading across bends, braking and countersteer',()=>{

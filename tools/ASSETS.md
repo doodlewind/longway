@@ -14,10 +14,13 @@ listed in [the credits](../public/CREDITS.txt). Cache directories are local.
 * `.venv/bin/python tools/coachwork/targa.py` builds the body from sections
   in millimetres, traces 128 directions per vertex, bakes the pavement
   contact field, and packs the car with meshoptimizer. Outputs are
-  `public/models/targa.glb` and `public/textures/contact.webp`. The engine
-  lid has 19 slats on 12 mm centres. The V coordinate distinguishes
-  the five upright supports from the slats. Keep the fitted surface in
-  `src/finish.js` aligned to the slat centres if the deck shape changes.
+  `public/models/targa.glb` and `public/textures/contact.webp`.
+  [The 1969 Targa study](coachwork/README.md) documents the datums,
+  source drawings and repeatable camera comparisons. The engine lid
+  has 13 blades on 16 mm centres, two end rails and five supports.
+  The V coordinate identifies the supports. Keep the deck fit in
+  `src/coachwork.json` aligned with the blade centres when changing
+  the stamping. The generator and runtime both read this file.
   The silencer, tailpipe, straps and sump belong to the same occlusion
   bake. Rebuild the contact field with the car when changing these.
   `src/temporal.js` uses the forged spoke profile in `rolling.py` for

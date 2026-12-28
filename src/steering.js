@@ -1,6 +1,9 @@
+import dimensions from './coachwork.json' with {type:'json'}
+
 // Shaft travel for the continuous two-handed grip. Positive yaw points
 // left, local x runs to the right and the car advances along -Z.
-export const wheelbase=2.268,steeringRatio=14.7,gripLimit=1.13
+export const {wheelbase}=dimensions
+export const steeringRatio=14.7,gripLimit=1.13
 
 export function curvature(wheel){
   return Math.tan(wheel/steeringRatio)/wheelbase

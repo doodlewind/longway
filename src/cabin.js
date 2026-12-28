@@ -156,19 +156,11 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   }
   cap.computeVertexNormals()
   piece(dashboard,cap,knobTex('R24135',gloss),0,.624,-.041).rotation.x=-1.072
-  // Internal rubber perimeter of the laminated screen and dash-to-glass seal.
-  for(let side of [-1,1]){
-    const edge=[]
-    for(let i=0;i<=17;i++){
-      const t=i/17
-      edge.push([side*(.666-.122*t),.861+.383*t,.001+.457*t-.526-.033*t*(1.-t)])
-    }
-    sweep(dashboard,pad,edge,.024,28)
-    sweep(dashboard,bakelite,edge.map(([x,y,z])=>[x-side*.017,y+.001,z-.023]),.009,28)
-    sweep(dashboard,pad,[[.68*side,.84,-.53],[.655*side,.839,-.29],[.651*side,.841,.09],[.654*side,.838,.31]],.027,25)
+  // The inner windscreen reveal and both A-pillars are built on the
+  // glass in greenhouse.py. Stop the door cap at the actual pillar.
+  for(const side of [-1,1]){
+    sweep(dashboard,pad,[[.676*side,.84,-.405],[.655*side,.839,-.29],[.651*side,.841,.09],[.654*side,.838,.31]],.027,25)
   }
-  sweep(dashboard,pad,[[-.661,.862,-.528],[-.345,.892,-.631],[0,.899,-.675],[.345,.892,-.638],[.661,.862,-.528]],.019,42)
-  sweep(dashboard,pad,[[-.562,1.232,-.071],[-.335,1.261,-.121],[0,1.276,-.129],[.335,1.262,-.121],[.562,1.231,-.071]],.024,49)
   consolidate(dashboard)
   group.add(dashboard)
 
@@ -190,8 +182,8 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   const angle=circle.mul(edge.mul(edge).mul(-.342).add(.948)).add(.5)
   glass.colorNode=texture(roundImage.texture,angle.mul(-1).add(1)).rgb
     .mul(vec3(.751,.813,.825)).add(edge.smoothstep(.39,.5).mul(.068))
-  const left=piece(group,new T.CircleGeometry(.0491,48),glass,-.7928,.9424,-.397)
-  left.rotation.set(-.049,-.229,0)
+  const left=piece(group,new T.CircleGeometry(.0491,48),glass,...side.face.toArray())
+  left.rotation.set(-Math.asin(side.normal.y),Math.atan2(side.normal.x,side.normal.z),0,'YXZ')
   left.castShadow=false
   const wing=new T.PerspectiveCamera(side.fov,side.w/side.h,side.near,41000)
   const dir=new T.Vector3(),eye=new T.Vector3()

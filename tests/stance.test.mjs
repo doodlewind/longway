@@ -4,7 +4,7 @@ import {Euler,Ray,Vector3} from 'three/webgpu'
 import {makeTile} from '../src/tiles.js'
 import {TILE,frame} from '../src/route.js'
 import {wheelbase} from '../src/steering.js'
-import {hub,tread,stance,uprightHeight} from '../src/stance.js'
+import {hub,tread,stance,uprightHeight,frontTrack,rearTrack} from '../src/stance.js'
 
 test('Each tyre stays seated on the triangles across banked bends and the crown',()=>{
   const ray=new Ray(new Vector3(),new Vector3(0,-1,0))
@@ -22,7 +22,7 @@ test('Each tyre stays seated on the triangles across banked bends and the crown'
         const plane=stance(r,offset,steer)
         rotation.set(plane.pitch,plane.yaw,plane.bank,'YXZ')
         for(const z of [-wheelbase*.5,wheelbase*.5])for(const side of [-1,1]){
-          const x=side*(z<0?.683:.673)
+          const x=side*(z<0?frontTrack:rearTrack)*.5
           p.set(x,hub-tread,z).applyEuler(rotation)
           const y=uprightHeight(plane,p)
           assert.ok(y-hub<.018&&y-hub>-.049,'Excess wheel travel at '+s)

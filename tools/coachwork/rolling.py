@@ -4,17 +4,22 @@ def wheels():
     for sign in [-1,1]:
         for axial in [-1,1]:
             name='wheel'+('L' if sign<0 else 'R')+('F' if axial<0 else 'B')
-            c=np.array([sign*(683 if axial<0 else 673),318,axial*AX])
+            track=dimensions['frontTrack' if axial<0 else 'rearTrack']
+            c=np.array([sign*track*500,HUB,axial*AX])
             a=np.array([sign,0,0])
             def spin(mat,profile,n=64,**kw):roll(mat,c,a,profile,n=n,group=name,**kw)
-            spin('tread',[(208,-68),(236,-77),(266,-83),(287,-80),(302,-74),(315,-65),(321,-50),(322,-28),(323,0),(322,28),(321,50),(315,65),(302,74),(287,80),(266,83),(253,82),(241,79),(222,75),(200,72),(196,68)],72)
-            # The raised moulding runs outwards from the bead. Its
-            # winding is opposite to the outer shoulder of the tread.
-            for r,h in [(211,74),(228,77),(266,84),(285,81)]:
+            # Forged 6J x 15, 185/70 VR15. The workshop section is
+            # 196 mm at the bulge, narrowing again into the bead.
+            spin('tread',[(196,-72),(211,-79),(228,-89),(249,-95),(267,-98),(285,-96),(304,-85),
+                          (318,-72),(322,-63),(324,-43),(dimensions['tread']*1000,0),(324,43),(322,63),
+                          (318,72),(304,85),(285,96),(267,98),(249,95),(228,89),
+                          (211,79),(196,72)],72)
+            # Raised mouldings follow the arc of the outer sidewall.
+            for r,h in [(211,79),(228,89),(267,98),(285,96)]:
                 spin('tyre',[(r-1,h-1),(r,h+.49),(r+2,h-1)],54,flip=True)
-            spin('tyre',[(249,82),(251,83),(253,82)],72,flip=True)
-            spin('sidewall',[(233,78.8),(241,80.3),(257,84),(266,84),(281,82.7)],96,flip=True)
-            # forged 15 x 5.5 rim with a deep polished lip
+            spin('tyre',[(249,95),(251,96.2),(253,95)],72,flip=True)
+            spin('sidewall',[(233,91.1),(241,93.4),(249,95.7),(267,98.7),(281,97.1)],96,flip=True)
+            # Forged face with a deep polished lip
             spin('rim',[(217,64),(210,72),(205,79),(199,81),(195,78),(193,74),(190,67),(185,59),(178,57),(175,55)],80)
             spin('enamel',[(177,56),(171,54),(166,51),(161,45),(159,38),(162,31),(171,-70),(211,-70)],80)
             spin('disc',[(154,-11),(157,-6),(157,1),(155,2),(97,2),(84,6),(70,11),(.1,11)],42)

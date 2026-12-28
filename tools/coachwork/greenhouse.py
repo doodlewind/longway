@@ -2,39 +2,80 @@
 from body import *
 
 def front(u,v):
-    # Crown across the laminated glass, compound bend along the posts
-    x=u*lerp(682,558,v)
+    # The lower corners sweep around the scuttle much farther than
+    # the header. Let the glass turn into the posts in the last 1/4.
     lower,edge=screenFoot(u)
-    y=lerp(lower,1289-42*u*u,v)+8*v*(1-v)
-    z=lerp(edge,-139+66*u**2,v)-34*v*(1-v)
+    x=u*lerp(679.5,554,v)
+    y=lerp(lower,1285-31*u*u-41*u**8,v)+9*v*(1-v)
+    z=lerp(edge,-119+35*u**2+23*u**6,v)-13*v*(1-v)
     return vec(x,y,z)
+
+# Crown, tight bent corner, almost straight brushed flank and a flared
+# heel. Last coordinate is the rake of the leading edge, not a shear of
+# the whole band. The rear edge runs rather closer to vertical.
+def half_section(*knots):
+    # Even height and depth and odd width at the car's centre line.
+    # Both halves then have the same tangent before normal generation.
+    k=np.asarray(knots)
+    k=np.vstack((k[:0:-1]*[-1.,-1.,1.,1.],k))
+    return CubicSpline(k[:,0],k[:,1:])
+
+bar_xy=half_section((0,0,1296,612),(.28,288,1290,614),(.461,454,1270,625),
+              (.525,505,1250,639),(.584,539,1220,647),(.643,562,1178,645),
+              (.737,594,1094,621),(.856,633,983,586),(1.,678,862,550))
+def bar(t,s,b):
+    x,y,z=np.moveaxis(bar_xy(t),-1,0)
+    return vec(s*(x-5*b*t),y-29*b*b*(1.-sm(.45,.97,t))+3*b*sm(.84,1,t),
+               z+lerp(166,206,sm(.41,1,t))*b)
+
+# Set the pressed quarterlight in one plane. Both pieces of glass
+# share the straight plated divider, including its inward tilt.
+def divider(v):
+    return vec(690.-125.*v,863.+346.*v,-92.+110.*v)
+
 def sideglass(s,u,v):
-    a=front(s,v)
-    y=a[...,1]+u*(11*v-1.)
-    x=a[...,0]+s*(10+18*sin(v*pi)+7*u)
-    z=lerp(a[...,2],531+95*v,u)
-    return vec(x,y,z)
+    start=front(s,v)
+    end=bar(1.-.361*v,s,0.)
+    post=divider(v)*[s,1,1]
+    z=lerp(start[...,2],end[...,2],u)
+    along=z-post[...,2]
+    # The narrow forward pane is flat. Set its lower corner 2.5 mm
+    # inboard of the foot of the post. The winding pane behind it
+    # turns into the shoulder of the steel Targa band.
+    slope=2.5/316.
+    y=lerp(post[...,1],start[...,1],along/(start[...,2]-post[...,2]))
+    x=post[...,0]+s*(slope*along-(125.+110.*slope)/346.*(y-post[...,1]))
+    main=lerp(post,end,(along/(end[...,2]-post[...,2]))[...,None])
+    return np.where((along<0)[...,None],vec(x,y,z),main)
+
 def roof(u,v):
     q=front(u,1)
-    x=q[...,0]+13*u+u*7*v
-    y=q[...,1]+8+8*v+19*sin(v*pi)-15*u**16
-    z=q[...,2]+v*(621+5*abs(u)-q[...,2])
+    # Same sections as the leading edge of the band, including the
+    # rapid turn at the sides. An evenly spaced X grid bridges a gap.
+    tip=bar(.602*abs(u),np.sign(u),0.)
+    x=lerp(565.*u,tip[...,0],v)
+    y0=q[...,1]+10-3*u**12
+    y=lerp(y0,tip[...,1],v)+(24.5-13.5*u**8)*sin(v*pi)
+    z=lerp(q[...,2]+8.,tip[...,2],v)
     return vec(x,y,z)
-def bar(t,s,b):
-    # Spline through measured hoop corners. b is distance along the brushed steel.
-    xy=bar_xy(t)
-    foot=(9+13*b*b)*sm(.86,1,t)
-    return vec(s*xy[...,0],xy[...,1]-11*b**2+foot,621+170*b-(92-52*b)*sm(.52,1,t))
-bar_xy=spline((0,0,1306),(.28,307,1300),(.47,497,1281),(.53,545,1268),(.59,575,1232),(.68,608,1156),(.82,656,1027),(1.,701,852))
-# Carry the bottom seal around the haunch and into the foot of the
-# steel hoop. The folded edge over the wheel rises aft of the door.
-back_xy=spline((0,0,994,1348),(.29,316,990,1333),(.46,504,977,1310),(.55,582,951,1267),(.63,628,909,1174),(.71,654,891,1075),(.84,686,883,958),(.94,701,872,853),(1.,704,863,758))
+
+# Lower rubber follows the quarter panel before sweeping round onto
+# the shelf, with a continuous tangent at the middle of the glass.
+back_xy=half_section((0,0,982,1412),(.088,103,982,1411),(.25,287,977,1404),(.397,439,969,1382),
+               (.486,512,955,1342),(.567,564,927,1257),(.672,603,901,1125),
+               (.78,636,880,987),(.9,662,869,856),(1.,673,865,756))
 def rear(t,s,v):
     start=bar(t,s,1)
     end=back_xy(t)*[s,1,1]
-    middle=lerp(start,end,v[...,None])
-    bow=(sin(v*pi)*sm(1,.44,t))[...,None]
-    return middle+bow*vec(s*9*sm(0.,.42,t),11,22)
+    p=lerp(start,end,v[...,None])
+    # The shoulder is convex in both plan and elevation. Return
+    # gradually onto the flatter side of the continuous backlight.
+    arch=sin(v*pi)
+    # Nearly straight longitudinally from the hoop to the deck, with
+    # the bend concentrated across the car rather than along the roof.
+    dome=arch*(1-sm(.09,.66,t))
+    return p+vec(s*arch*12*sin(t*pi),dome*4.8,dome*7.2)
+
 def seal(p,r=12,group='shell',mat='chrome'):
     tube('rubber',p,r,n=9,group=group)
     if mat:
@@ -57,8 +98,12 @@ def signature(s):
         t=.951-(v+2)*.00122
         b=.5-s*(u/103-.5)*.671
         line=bar(t,s,b)
-        tube('shut',line+[s*.82,-.52,0],1.58,6,up=[1,0,0])
-        tube('rim',line+[s*2.48,0,0],1.49,8,up=[1,0,0])
+        # Each reversal in the script starts a new overlapping
+        # stroke. Joining those into one sweep would invert its edge.
+        d=unit(np.diff(line,axis=0))
+        tips=np.flatnonzero(np.sum(d[:-1]*d[1:],axis=1)<-.39)+1
+        for start,end in zip(np.r_[0,tips],np.r_[tips,len(d)]):
+            casting('rim',line[start:end+1],[s,.31,.024],1.42,2.84)
 
 def door_mirror():
     # The base is pressed to the actual door curvature. The rubber skirt
@@ -66,36 +111,39 @@ def door_mirror():
     t=span(0,2*pi,41)
     def bezel(material,profile):
         r,h,shift=np.asarray(profile).T[...,None]
-        z=-488+shift+58*r*sin(t)
-        y=829+.104*(z+488)+16.1*r*(1+.249*sin(t))*cos(t)
+        z=-445+shift+58*r*sin(t)
+        y=829+.104*(z+445)+16.1*r*(1+.249*sin(t))*cos(t)
         door=vec(-sideX(y,z),y,z)
         n=unit(vec(-1.,sideX(y-.5,z)-sideX(y+.5,z),sideX(y,z-.5)-sideX(y,z+.5)))
         patch(material,door+n*h[...,None],[-1,1,0])
     bezel('rubber',[(.991,-3.,0.),(1.,.7,0.),(.993,2.7,0.),(.947,3.82,0.),(.74,3.88,0.)])
     bezel('chrome',[(.921,2.83,0.),(.918,5.16,0.),(.866,7.37,0.),(.733,11.73,4.),
-                    (.552,17.13,11.),(.427,21.3,15.),(.31,22.4,17.),(.002,23.8,17.)])
+                    (.552,17.13,11.),(.427,21.3,15.),(.31,22.4,17.),(0.,23.8,17.)])
     # Swaged stem, wider at its heel and a ball joint in the back of
     # the cup. Keep the glass plane shared with the live door mirror.
-    path=curve((-745,842,-472),(-751,851,-468),(-763,867,-462),(-778,891,-451),
-               (-787,915,-439),(-788,925,-427),n=23)
+    mirror=dimensions['wingMirror']
+    c=np.array(mirror['cup'])*1000
+    axis=unit(np.array(mirror['axis']))
+    joint=c-22.*axis-[0,16,0]
+    path=curve((-745,842,-429),(-750,850,-425),(-764,866,-414),(-786,886,-396),
+               (-805,900,-377),joint,n=23)
     rise=sm(844.,886.,path[:,1])
-    foot=14.7-5.3*rise+1.39*sm(906.,923.,path[:,1])
+    foot=14.7-5.3*rise+1.39*sm(895.,911.,path[:,1])
     tube('chrome',path,foot[:,None,None],16,up=[0,0,1])
-    bead('chrome',[-787,923,-431],None,[14.8,15.3,13.],n=20,m=12)
-    axis=[-.23,.05,1]
-    roll('chrome',[-791,942,-406],axis,[(.05,-28),(27,-24),(45,-16),(55,-7),(57,-1),(55,7),(51,7),(49,3)],n=56)
-    roll('rubber',[-791,942,-406],axis,[(50.8,4),(50.9,6.7),(49.74,7.11),(48.7,4)],n=56)
-    roll('mirror',[-791,942,-406],axis,[(51,4),(23,6),(.01,6)],n=48)
+    bead('chrome',joint,None,[14.8,15.3,13.],n=20,m=12)
+    roll('chrome',c,axis,[(.05,-28),(27,-24),(45,-16),(55,-7),(57,-1),(55,7),(51,7),(49,3)],n=56)
+    roll('rubber',c,axis,[(50.8,4),(50.9,6.7),(49.74,7.11),(48.7,4)],n=56)
+    roll('mirror',c,axis,[(51,4),(23,6),(.01,6)],n=48)
 
 def quarterlight(s):
     # The quarterlight divider is a straight plated extrusion in side
     # elevation. The edges of the pane follow the taper of the windscreen.
     def pane(z,v,offset):
         f=front(s,v)[...,2]
-        u=(z-f)/(531+95*v-f)
+        u=(z-f)/(sideglass(s,1.,v)[...,2]-f)
         return sideglass(s,u,v)+[s*offset,0.,0.]
     def post(v):
-        return lerp(-166.,6.,v)
+        return divider(v)[...,2]
     def border(t,v,r=0):
         return lerp(front(s,v)[...,2]+44.+r,post(v)-17.-r,t)
     q=span(n=33)
@@ -103,21 +151,47 @@ def quarterlight(s):
     tube('rubber',rail,10.6,10)
     tube('chrome',rail+[s*8.,0.,0.],6.74,12)
     tube('steel',rail-[s*7.,0.,0.],4.3,9)
-    tube('chrome',sideglass(s,.016,q)+[s*11,0,0],7,10)
+    tube('chrome',pane(front(s,q)[...,2]+18.,q,14.),6.3,10)
+    # The fixed vent surround ends at the divider. There is no door
+    # frame over the winding glass when the black roof is taken off.
+    header=pane(lerp(front(s,1.)[2],post(1.),span(n=10)),1.,0.)
+    tube('rubber',header,9.7,10)
+    tube('chrome',header+[s*9.,0,0],5.8,10)
     # Straight hinges and a rounded lower front corner. Seat a narrow
     # bright frame in a thicker channel, visible from inside as well.
-    def outline(r):
-        h=.042+.0022*r
-        k=.944-.0025*r
-        a=span(0,pi*.5,14)
-        v=np.r_[span(h,h,9)[:-1],h+.124*(1.-cos(a)),span(h+.14,k-.047,26),
-                k-.032*(1.-sin(a)),span(k,k,7)[1:],span(k,h,24)[1:]]
-        t=np.r_[span(1.,.146,9)[:-1],.146*(1.-sin(a)),np.zeros(26),
-                .183*(1.-cos(a)),span(.183,1.,7)[1:],np.ones(23)]
-        return pane(border(t,v,r),v,0.)
-    welt=outline(0.)
+    # Form the seal and its pair of bright lips in the actual plane
+    # of the triangle. Circular fillets in this plane keep the offset
+    # curve from folding over at the narrow top of the quarterlight.
+    def corners(lo,hi,frontGap,postGap):
+        v=np.array([lo,lo,hi,hi])
+        f=front(s,v)[...,2]
+        z=np.where([True,False,False,True],post(v)-postGap,f+frontGap)
+        return pane(z,v,0.)
+    def outline(pts,radii,offset=0.):
+        left=unit(np.roll(pts,1,axis=0)-pts)
+        right=unit(np.roll(pts,-1,axis=0)-pts)
+        h=.5*np.arccos(np.sum(left*right,axis=1))
+        along=unit(left+right)
+        across=unit(right-left)
+        r=np.array(radii)
+        centres=pts+along*(r/sin(h))[:,None]
+        angle=(pi/2-h)[:,None,None]*span(-1,1,12)[None,:,None]
+        direction=across[:,None]*sin(angle)-along[:,None]*cos(angle)
+        arcs=centres[:,None]+(r-offset)[:,None,None]*direction
+        path=[]
+        for i,n in enumerate((17,32,4,24)):
+            line=lerp(arcs[i,-1],arcs[(i+1)%4,0],span(n=n)[1:-1,None])
+            path.extend([arcs[i],line])
+        return np.vstack(path+[arcs[0,:1]])
+    opening=corners(.042,.944,44.,17.)
+    radii=[13.,21.,13.,13.]
+    welt=outline(opening,radii)
+    edge=outline(corners(0.,1.,17.,0.),[4.,5.,5.,4.])
+    frame=np.stack([edge,welt])
+    for sign in [-1,1]:
+        patch('rim',frame+[sign*s*4.,0,0],[sign*s,0,0])
     tube('rubber',welt,7.74,9,up=[s,0,0])
-    inner=outline(6.1)
+    inner=outline(opening,radii,6.1)
     for offset,radius in [(8.,3.33),(-5.14,2.82)]:
         tube('rim',inner+[s*offset,0.,0.],radius,8,up=[s,0,0])
     # Upper pivot with a machined joint, then a cast shoe and rotating
@@ -133,7 +207,7 @@ def quarterlight(s):
     latch=pane(post(v)-41.,v,0.)
     roll('rubber',latch,[s,0,0],[(.1,-11),(15.,-9),(16.,4),(13.4,8.4),(.1,8.6)],n=22)
     roll('chrome',latch,[s,0,0],[(15.,4),(13.3,9.1),(10.7,10.9),(9.1,9.1),
-                              (7.9,10.6),(.2,11.8)],n=22)
+                              (7.9,10.6),(0,11.8)],n=22)
     tube('chrome',latch+[[-s*6.,-18,11],[-s*9.,-10.,-8.],[-s*10.,0.,-2.]],7.,11)
     tube('rim',latch+[[-s*4.,-19,-80],[-s*4.,-18.,-28],[-s*3.,-14.,-16],
                      [-s*4.,-3.,-11.]],4.9,9)
@@ -217,20 +291,56 @@ def windscreen():
     rail=loop(p)
     tube('rubber',rail,12.1,12,up=[0,1,-1])
     tube('chrome',rail+11.15*normal,4.16,10,up=[0,1,-1])
+    # The inside reveal follows the SAME glass. A separate straight
+    # extrusion ran across the curved corner in the driver's view.
+    tube('leather',rail-15.8*normal,16.,13,up=[0,1,-1])
+    tube('rubber',rail-6.3*normal,11.6,10,up=[0,1,-1])
 
 def greenhouse():
     windscreen()
+    # Continuous header and the inner receiver for the removable top.
+    u=span(-1.,1.,65)
+    lintel=front(u,1.)
+    # Sweep a single painted pressing from pillar to pillar over
+    # both radiused corners. Keep open tube ends under the scuttle.
+    def post(s):
+        edge=front(s,span(0,.934,39))+[s*4,-2,-1]
+        seat=edge[0]-unit(edge[1]-edge[0])*29.
+        start=edge[-1]
+        mid=front(s,1.)+[s*5,0,4]
+        stop=front(s*.946,1.)+[0,1,8]
+        t=span(n=12)[1:-1,None]
+        bend=(1-t)**2*start+2*t*(1-t)*mid+t**2*stop
+        return np.vstack([seat,edge,bend])
+    rail=np.vstack([post(-1),front(u*.946,1.)+[0,1,8],post(1)[::-1]])
+    radius=16.5+3.2*sm(1201,1129,rail[:,1])
+    tube('ivory',rail,radius[:,None,None],20,up=[0,1,-1])
+    lining=rail+vec(-np.sign(rail[:,0])*sm(300,556,abs(rail[:,0]))*14,-10,13)
+    tube('leather',lining,21.,16,up=[0,1,-1])
+    tube('rubber',lintel+[0,-6,19],11.,10,up=[0,1,0])
+    tube('leather',lintel+[0,-18,24],16.,12,up=[0,1,0])
     for s in [-1,1]:
-        edge=front(s,span(n=41))
-        # Turn the pillar into the wing behind the lower gasket.
-        seat=edge[0]+[s*2,-18,-13]
-        tube('ivory',np.vstack([seat+[0,-9,0],seat,edge])+[s*7,-2,-2],24,16)
         # Rain gutter, window rubber and vent shut.
-        u,v=grid(18,13)
-        pp=sideglass(s,u,v)
-        patch('windows',pp,[s,0,0])
-        for line,radius in [(pp[0],11),(pp[-1],11),(pp[:,-1],12),(pp[:,0],10)]:
-            seal(line,radius)
+        # Keep a column on the exact divider, even as the width of
+        # the vent pane changes. The two panes have separate normals.
+        v=span(n=21)[:,None]
+        start=front(s,v)[...,2]
+        join=(divider(v)[...,2]-start)/(bar(1.-.361*v,s,0.)[...,2]-start)
+        corner=sideglass(s,span(n=5)*join,v)
+        pane=sideglass(s,lerp(join,1.,span(n=19)),v)
+        patch('windows',corner,[s,0,0])
+        patch('windows',pane,[s,0,0])
+        pp=np.concatenate([corner[:,:-1],pane],axis=1)
+        # The upper arris of the frameless side glass is visible
+        # roof-off. Roll a 4.6 mm polished edge into the cabin.
+        edge=pane[-1]
+        theta=span(0,pi,8)[:,None]
+        outside=unit(vec(s, .33, 0.))
+        rise=unit(vec(-s*.33,1.,0.))
+        arc=2.3*((cos(theta)-1.)*outside+sin(theta)*rise)
+        patch('windows',edge+arc[:,None,:],[0,1,0])
+        for line,radius,mat in [(pp[0],11,'chrome'),(pp[:,-1],12,None),(pp[:,0],10,'chrome')]:
+            seal(line,radius,mat=mat)
         quarterlight(s)
         # Top of each door, transition from the beltline to the leather door card
         rail=sideglass(s,span(n=39),0.)
@@ -239,12 +349,15 @@ def greenhouse():
         tube('leather',rail+[-s*18,-23,0],21,10)
         tube('chrome',rail+[s*7,-6,0],6,8)
         # Brushed hoop, return, inner liner and perimeter gasket
-        t,b=grid(40,13)
+        t,b=np.meshgrid(np.r_[span(0,.602,33),span(.602,1,22)[1:]],span(n=13))
         p=bar(t,s,b)
         patch('steel',p,[s,1,0])
+        # A thin polished edge on the brushed band. Carry it out to
+        # the face of the rubber instead of burying it inside the seal.
         for row in (p[0],p[-1]):
             tube('rubber',row,6,8)
-            tube('chrome',row,4.1,8)
+        outward=unit(np.cross(np.gradient(p[0],axis=0),p[-1]-p[0]))*(-s)
+        tube('rim',p[0]+outward*6.9+[0,0,9.3],3.35,9)
         inside=p+vec(-s*19*t,-26*(1-t*t),0)
         patch('leather',inside,[-s,-1,0])
         patch('rubber',np.stack([p[0],inside[0]]),[0,0,-1])
@@ -257,6 +370,9 @@ def greenhouse():
         # exactly to remove a doubled reflection on the centreline.
         dn=unit(np.cross(np.gradient(pane,axis=1),np.gradient(pane,axis=0)))
         dn[:,0,0]=0
+        # Rows meet at one point at the foot of the band. The glass
+        # there has no longitudinal derivative of its own.
+        dn[:,-1]=unit(dn[:,-2].mean(axis=0))
         dn*=np.sign(dn[11,5,2])
         patch('windows',pane,[s,1,1],normal=unit(dn))
         seal(pane[0],11)
@@ -289,13 +405,21 @@ def greenhouse():
         tube('rim',foot+[s*2.6,1.3,0],2.6,8)
         tube('rubber',interior[-1],7,10)
     # A complete removable panel with a curved headliner and chrome gutters.
-    u,v=grid(52,19)
+    u,v=grid(65,21)
     p=roof(2*u-1,v)
     patch('top',p,[0,1,0],group='panel')
     patch('leather',p-[0,21,0],[0,-1,0],group='panel')
+    # A bound drop at the gutters bridges the taper of the side
+    # opening and the different pitch of the vinyl outer surface.
+    for s,edge in [(-1,p[:,0]),(1,p[:,-1])]:
+        # The rail and its weatherstrip come away with the vinyl.
+        rail=sideglass(s,span(n=len(edge)),1.)
+        patch('top',np.stack([edge,rail+[s*2.5,3.,0.]]),[s,0,0],group='panel')
+        tube('rubber',rail,11.,10,group='panel')
     for line in (p[:,0],p[:,-1],p[0],p[-1]):
         tube('rubber',line-[0,10,0],13,10,group='panel')
-    for line in (p[:,0],p[:,-1]):tube('chrome',line,4.8,9,group='panel')
+    # Narrow bead on the removable black rain gutter.
+    for line in (p[:,0],p[:,-1]):tube('rubber',line,4.8,9,group='panel')
     # Chrome stalk and round mirror, on the driver's door only.
     door_mirror()
     for f in (.10,.86):
