@@ -29,6 +29,12 @@ export function ease(start,end,t){
 // Quantise the absolute playhead, never the time since the last paint.
 // A 60 Hz display then presents a steady 3:2 cadence at 24 exposures/s.
 export const fps=24,maxStep=.191
+// Milliseconds in the animation worker's clock. Absorb ordinary jitter,
+// recover up to half a frame, and discard any longer time debt.
+export function nextTitleDeadline(now,due){
+  const period=1000/fps
+  return now-due>=period*2?now+period:Math.max(now+period*.5,due+period)
+}
 export const liveFrame=t=>modern+Math.floor((limit(t,modern,length)-modern+.0008)*fps)/fps
 // Recover one missed frame if the GPU is free or the latest interval
 // has only just begun. Longer stalls return directly to the audio clock.

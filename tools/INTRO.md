@@ -37,8 +37,12 @@ Slow loading can hold the edit while roadside objects keep moving. Only
 the document clock can cut to the next era. If world assembly stalls
 that clock, the worker advances the current drawing independently. A
 late clock update cannot unwind the drawing or shorten the next caption.
-Time spent on a hidden tab does not count. The illustrated
-route notes remain available with `?intro=0`, a direct view or location, or reduced motion.
+The worker schedules a drawing every 1/24 second. If presentation
+callbacks arrive late, the drive's sleeping clock supplies extra wake-ups.
+They share one deadline and one drawing slot. A long stall resets the
+deadline. A hidden tab stops both the worker clock and the film clock.
+The illustrated route notes remain available with `?intro=0`, a direct
+view or location, or reduced motion.
 
 ## Camera and cockpit
 
@@ -55,6 +59,12 @@ a time at roughly 10 Hz. A packed HDR strip uses at most 96 MiB on desktop or
 or losing access to the extra storage uses a live second lens instead.
 Skip cancels remaining preparation. A replay leaves the current Drive
 object and its station untouched.
+
+If preparation finishes early, the live renderer can sit idle for nearly
+a minute. At 112.3 seconds it draws five frames behind the HD scene and
+holds the first modern view for the cut. Each draw completes before the
+next starts. Two slow samples can reduce render scale in time for the
+first click. A single cold draw leaves the selected quality alone.
 
 [`reveal.js`](../src/intro/reveal.js) authors the eye, handset and
 left wrist in car coordinates. The removable roof, wheel and steering
@@ -138,6 +148,8 @@ node --test tests/intro*.test.mjs
 node tools/study-epochs.mjs 0 12 18 35 48.25 54 73 84 104
 node tools/check-leader.mjs        # production preview on port 4192
 node tools/check-intro-stream.mjs  # same preview, slow first load and warm replay
+node tools/check-intro-cadence.mjs # same preview, composited motion in each historical era
+node tools/check-intro-cadence.mjs --local --quick
 node tools/check-intro.mjs --skip
 node tools/check-intro.mjs --watch
 node tools/check-intro.mjs --trace
@@ -156,6 +168,12 @@ The WebKit command needs Playwright WebKit with WebGPU.
 Use `--trace` for an uninterrupted pass without mid-film screenshots.
 It checks every title's readable interval and logs delayed display
 callbacks separately from rendered frames.
+
+The cadence check records a small copy of Chrome's output with captions
+and controls hidden. It counts consecutive picture changes over 6.9 seconds
+per era. Capture adds overhead. Compare runs on the same machine.
+`--local` forces the fallback without transferred canvases. `--quick`
+samples the sprites, flat polygons and HD shaders.
 
 Set `URL_BASE` with a trailing slash to test a production preview.
 `--watch` measures actual playback, handoff and replay. `--pace` runs

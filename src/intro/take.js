@@ -165,6 +165,18 @@ export function take(rt,{size,restore,start,arrive}){
     if(keepGoing?.())await preload(keepGoing,interval)
     if(!cancelled())await paint(modern,1/fps,true)
   }
+  async function roll(cancelled){
+    // Measure ordinary work, without the full probe refresh in prepare.
+    // One cold frame can include paging. Require two slow measurements
+    // before using the existing opening relief. The final exposure holds
+    // the exact first picture behind the cut, ready for the lens click.
+    let slow=0
+    for(let i=4;i>=0&&!cancelled();i--){
+      const sample=await paint(modern-i/fps,1/fps,false)
+      const ms=sample.gpu??sample.ms
+      if(ms>(sample.gpu==null?60:1000/fps)&&++slow===2)quality.relieve(ms,true)
+    }
+  }
   async function finish(played){
     release()
     if(moved){
@@ -181,5 +193,5 @@ export function take(rt,{size,restore,start,arrive}){
       await arrive()
     }
   }
-  return {prepare,paint,finish,profile,release}
+  return {prepare,roll,paint,finish,profile,release}
 }

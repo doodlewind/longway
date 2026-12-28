@@ -1,6 +1,7 @@
 import {icon} from '../icons.js'
 import {mobile} from '../picture.js'
 import {titleReel} from './title-reel.js'
+import {wakeClock} from './clock.js'
 import {soundtrack} from './sound.js'
 import {caption,chapter,modern,pullback,length,advanceTitle,projectionLimit,limit,snap,liveFrame,nextExposure,fps,maxStep} from './timeline.js'
 
@@ -41,8 +42,9 @@ export function screening({prefs,sound,params,quality,select}){
   let scene,preparing,prepared=false,ready=false,leaving=false,closed=false
   const inFlight=new Set()
   let painted=-Infinity,shown=false,paused=params.has('rehearse'),resized=true
-  let wakeAt=0,completed=-Infinity,timer,deadline=Infinity,ticker,gate
+  let wakeAt=0,completed=-Infinity,timer,deadline=Infinity
   const reel=titleReel(root)
+  const cadence=wakeClock(()=>{if(performance.now()>=deadline-.8)pulse()})
   function label(){
     const on=!!(sound.enabled&&sound.ctx?.state==='running')
     const title=on?'Mute sound':'Enable sound'
@@ -109,28 +111,9 @@ export function screening({prefs,sound,params,quality,select}){
     const ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt((mobile?960000:2304000)/Math.max(1,innerWidth*innerHeight)))
     const painted=reel.sync({t:Math.min(clock,modern),motion,width:Math.max(1,Math.round(innerWidth*ratio)),
       height:Math.max(1,Math.round(innerHeight*ratio)),at:performance.timeOrigin+now,
-      rate:mobile?30:48,limit:projectionLimit(clock,progress,ready),hold:document.hidden||paused||clock>=modern,hidden:document.hidden||clock>=modern},wait&&!document.hidden&&clock<modern)
+      limit:projectionLimit(clock,progress,ready),hold:document.hidden||paused||clock>=modern,hidden:document.hidden||clock>=modern},wait&&!document.hidden&&clock<modern)
     resized=false
     return painted
-  }
-  // Use the drive's worker clock only while the live camera is on.
-  // It fills gaps between compositor callbacks without polling the GPU.
-  function cadence(on){
-    if(!!ticker===on)return
-    if(on){
-      ticker=new Worker(new URL('../ticker.worker.js',import.meta.url),{type:'module'})
-      if(crossOriginIsolated)gate=new Int32Array(new SharedArrayBuffer(4))
-      ticker.onmessage=()=>{if(performance.now()>=deadline-.8)pulse()}
-      ticker.postMessage(gate||true)
-    }else{
-      if(gate){
-        Atomics.store(gate,0,1)
-        Atomics.notify(gate,0)
-        gate=null
-      }
-      ticker.terminate()
-      ticker=null
-    }
   }
   function close(){
     if(closed)return
@@ -171,14 +154,17 @@ export function screening({prefs,sound,params,quality,select}){
       done.resolve(played)
     }catch(e){error(e)}
   }
-  async function prime(){
-    if(!preparing){
+  async function prime(roll=false){
+    if(!preparing||roll){
       const preload=!params.has('rehearse')||params.has('preroll')
       const cancelled=()=>closed||leaving
       // Run a spare handset exposure about every tenth of a second.
       // Inspection tools and very late loads can use the GPU at full rate.
       const interval=()=>params.has('rehearse')||clock>modern-15?0:100
-      preparing=scene.prepare(()=>preload&&!cancelled()&&clock<modern-1.5,cancelled,interval).then(()=>{
+      prepared=false
+      const work=roll?scene.roll(cancelled):
+        scene.prepare(()=>preload&&!cancelled()&&clock<modern-1.5,cancelled,interval)
+      preparing=work.then(()=>{
         prepared=true
         completed=painted=modern
       })
@@ -225,10 +211,13 @@ export function screening({prefs,sound,params,quality,select}){
     prior=time
     if(clock<modern){
       motion+=dt
-      const era=chapter(clock)
+      const last=clock
       clock=advanceTitle(clock,dt,progress,ready,prepared)
       if(ready&&clock>=55&&!preparing)prime().catch(error)
-      sync(era!==chapter(clock))
+      // A fast load can leave the main canvas idle behind the historic
+      // drive for nearly a minute. Bring it up to speed under cover.
+      if(prepared&&last<modern-1.7&&clock>=modern-1.7)prime(true).catch(error)
+      sync(chapter(last)!==chapter(clock))
       // Some compositors coalesce callbacks when only the transferred
       // canvas changes. Keep the titles and sound running on those hosts.
       if(clock<modern&&!timer){

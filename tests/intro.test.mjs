@@ -5,7 +5,8 @@ import {PerspectiveCamera,Vector3} from 'three/webgpu'
 import {Director,driverView} from '../src/director.js'
 import {frameCar} from '../src/lens.js'
 import {Drive} from '../src/drive.js'
-import {atRest,parked} from '../src/intro/take.js'
+import {wakeClock} from '../src/intro/clock.js'
+import {atRest,parked,take} from '../src/intro/take.js'
 import {warningLamps} from '../src/instruments.js'
 import {activeArea} from '../src/intro/phone.js'
 import {layout} from '../src/intro/phone-strip.js'
@@ -14,8 +15,8 @@ import {handset,lock} from '../src/intro/grasp.js'
 import {targa} from '../src/intro/targa.js'
 import {landscape} from '../src/intro/valley.js'
 import {stride,surface} from '../src/intro/mesh.js'
-import {focus,project,pixels,road,shot} from '../src/intro/bend.js'
-import {advanceTitle,chapter,projectTitle,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
+import {focus,project,pixels,road,shot,station} from '../src/intro/bend.js'
+import {advanceTitle,chapter,projectTitle,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,nextTitleDeadline,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
 
 const near=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
 const aspects=[.42,390/844,9/16,1,4/3,16/9,21/9]
@@ -41,6 +42,49 @@ test('The first exposure is a bare dot. Every historical and modern caption has 
   assert.equal(caption(pullback).opacity,0)
   assert.equal(caption(length).opacity,0)
   assert.ok(length>=120&&length<=180)
+})
+
+test('The transferred canvas runs at film speed through timer jitter and rebases after a stall',()=>{
+  let due=1000
+  for(let i=0;i<fps*7;i++)due=nextTitleDeadline(Math.ceil(due)+i%4,due)
+  near(due,8000)
+  near(nextTitleDeadline(8037,due),8037+500/fps)
+  near(nextTitleDeadline(8311,due),8311+1000/fps)
+  near(nextTitleDeadline(10000,0),10000+1000/fps)
+})
+
+test('The supplemental clock sleeps on pause and falls back once if nested workers fail',t=>{
+  for(const key of ['Worker','crossOriginIsolated']){
+    const saved=Object.getOwnPropertyDescriptor(globalThis,key)
+    t.after(()=>saved?Object.defineProperty(globalThis,key,saved):delete globalThis[key])
+  }
+  const workers=[]
+  let pulses=0
+  globalThis.crossOriginIsolated=true
+  globalThis.Worker=class {
+    constructor(){workers.push(this)}
+    postMessage(gate){this.gate=gate}
+    terminate(){this.stopped=true}
+  }
+  const enable=wakeClock(()=>pulses++)
+  enable(true)
+  enable(true)
+  assert.equal(workers.length,1)
+  const [first]=workers
+  assert.equal(Atomics.load(first.gate,0),0)
+  first.onmessage()
+  assert.equal(pulses,1)
+  enable(false)
+  assert.equal(Atomics.load(first.gate,0),1)
+  assert.equal(first.onmessage,null)
+  assert.ok(first.stopped)
+  globalThis.crossOriginIsolated=false
+  enable(true)
+  assert.equal(workers[1].gate,true)
+  workers[1].onerror({preventDefault(){}})
+  assert.ok(workers[1].stopped)
+  enable(true)
+  assert.equal(workers.length,2)
 })
 
 test('A released queue slot can recover one late frame without building a backlog',()=>{
@@ -122,6 +166,35 @@ test('Roadside motion continues at a download ceiling without skipping the shot 
   assert.ok(Math.abs(b.t-41.04)<1e-6)
   const fresh=projectTitle({...held,t:32,motion:32,at:16000},16040,null)
   assert.ok(Math.abs(fresh.t-32.04)<1e-6)
+})
+
+test('The covered run into the live cut retires one frame at a time and stops on skip',async()=>{
+  async function run(costs,stop=Infinity){
+    const log=[]
+    const profile={width:1920,height:1080,scale:1}
+    const world={auto:{dash:{}},light:{specular:{},shadows:{},aerial:{}}}
+    let drawing=false
+    const movie=take({world,profile,temporal:{stock:{grade:{}}},budget:{sample(){}},
+      scale(q){profile.scale=q},
+      async render(state,view,dt,reset,refresh){
+        assert.ok(!drawing&&!refresh&&!view.cockpit)
+        drawing=true
+        const gpu=costs[log.length]??20
+        log.push({s:state.s,t:state.time,scale:profile.scale})
+        await Promise.resolve()
+        drawing=false
+        return {ms:gpu+10,cpu:10,gpu}
+      }
+    },{size:()=>({width:1920,height:1080,scale:1})})
+    await movie.roll(()=>log.length>=stop)
+    return log
+  }
+  const cold=await run([108,21,22])
+  assert.equal(cold.length,5)
+  assert.deepEqual(cold.at(-1),{s:station,t:modern,scale:1})
+  const slow=await run([108,59,33])
+  assert.equal(slow.at(-1).scale,.5)
+  assert.equal((await run([],1)).length,1)
 })
 
 test('First visits, saved views, motion preferences and explicit replay have separate routes',()=>{

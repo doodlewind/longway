@@ -1,13 +1,15 @@
 import {projector} from './projector.js'
-import {projectTitle} from './timeline.js'
+import {projectTitle,nextTitleDeadline} from './timeline.js'
+import {wakeClock} from './clock.js'
 
 // This module runs in the animation worker, or on the UI thread on a
 // browser without transferable canvases. Use the document's time origin
 // to keep moving while the main thread is assembling terrain batches.
 export function animator({plot,solid},notify){
   let display=projector(plot,solid)
-  let clock,exposure,previous=0,frame,version=null,tail,width,height,stopped=false
+  let clock,exposure,due=0,frame,version=null,tail,width,height,stopped=false
   const elapsed=()=>performance.timeOrigin+performance.now()
+  const cadence=wakeClock(pulse)
   async function paint(msg,t,motion,hold){
     if(stopped)return
     if(width!==msg.width||height!==msg.height){
@@ -49,20 +51,38 @@ export function animator({plot,solid},notify){
     tail=done
     return done
   }
+  // A transferred canvas can get sparse rAFs on an otherwise still page.
+  // If that happens, supplement them until the next pause. The two wake
+  // sources share a single deadline and never queue a second live draw.
+  function pulse(){
+    if(stopped||clock.hold||tail)return
+    const now=elapsed()
+    if(now<due-1)return
+    if(due&&now>due+26)cadence(true)
+    due=nextTitleDeadline(now,due)
+    exposure=projectTitle(clock,now,exposure)
+    render(clock,exposure.t,exposure.motion,false)
+  }
   function tick(){
     frame=requestAnimationFrame(tick)
-    const now=elapsed()
-    if(clock.hold||tail||now-previous<1000/clock.rate-1)return
-    exposure=projectTitle(clock,now,exposure)
-    previous=now-(now-previous>80?0:Math.max(0,now-previous-1000/clock.rate))
-    render(clock,exposure.t,exposure.motion,false)
+    pulse()
+  }
+  function pause(){
+    cadence(false)
+    cancelAnimationFrame(frame)
+    frame=null
+    due=0
   }
   return {
     sync(msg){
       if(stopped)return
       clock=msg
-      if(!frame)tick()
-      if(msg.hold&&!msg.hidden){
+      if(!msg.hold){
+        if(frame==null)tick()
+        return
+      }
+      pause()
+      if(!msg.hidden){
         // Explicit inspection can seek back within a style.
         exposure=null
         return render(msg,msg.t,msg.motion,true)
@@ -70,7 +90,7 @@ export function animator({plot,solid},notify){
     },
     stop(){
       stopped=true
-      cancelAnimationFrame(frame)
+      pause()
       display.dispose()
     }
   }
