@@ -12,6 +12,7 @@ dist/
 film/
 node_modules/
 references/
+recordings/
 scratch/
 .scratch/
 temp/

@@ -32,6 +32,7 @@ playwright-report/
 # Private notes, source photos and local study material.
 blog_history/
 references/
+recordings/
 
 # Only the developed JPEG gallery belongs in the repository.
 film/*.mp4
