@@ -135,7 +135,10 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
   const grids=gridView(renderer)
   const stage=stageTerrain(renderer,grids)
   const terrain=groundView(corridor)
-  scene.onBeforeRender=(_,scene,camera,target)=>{
+  scene.onBeforeRender=(_,root,camera,target)=>{
+    // A detached visitor borrows the scene lights for compilation.
+    // Only a world view should rebuild the terrain visibility lists.
+    if(root!==scene)return
     const device=renderer.backend.device
     const encoder=device.createCommandEncoder({label:'View / visibility'})
     grids.begin(camera)

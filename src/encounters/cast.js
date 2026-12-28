@@ -9,7 +9,7 @@ const load={
   other:()=>import('./traveller.js')
 }
 
-export function cast(world){
+export function cast(world,prepareVisitor){
   const {auto,scene}=world
   const roadside=new Group()
   roadside.visible=false
@@ -19,7 +19,8 @@ export function cast(world){
   function ready(kind){
     if(actors.has(kind))return !!actors.get(kind)
     actors.set(kind,null)
-    load[kind]().then(module=>module.create(world)).then(actor=>{
+    load[kind]().then(module=>module.create(world)).then(async actor=>{
+      await prepareVisitor(actor.group)
       actor.group.visible=false
       const parent=kind==='kea'?auto.body:roadside
       parent.add(actor.group)

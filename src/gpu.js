@@ -29,6 +29,31 @@ export async function compileView(renderer,draw){
   }
 }
 
+// The approaching actor is still detached, often behind the current
+// camera. Include all of its parts, including the unlit headlamp flares.
+// With the initialized r188 standard pipeline, compileAsync collects
+// visible meshes and captures its target synchronously. Restore both
+// before yielding so the driver can draw while compilation continues.
+export function compileVisitor(renderer,group,scene,camera,target,channels=null){
+  const previous=renderer.getRenderTarget(),mrt=renderer.getMRT()
+  const culled=[]
+  try{
+    group.traverse(node=>{
+      if(node.frustumCulled){
+        culled.push(node)
+        node.frustumCulled=false
+      }
+    })
+    renderer.setMRT(channels)
+    renderer.setRenderTarget(target)
+    return renderer.compileAsync(group,camera,scene)
+  }finally{
+    renderer.setMRT(mrt)
+    renderer.setRenderTarget(previous)
+    for(const node of culled)node.frustumCulled=true
+  }
+}
+
 // Three r188 keeps an authoritative CPU copy of every node uniform
 // group. Its backend normally sends the modified ranges separately.
 // Our light and camera matrices leave many short islands of changes.

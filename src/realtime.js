@@ -1,6 +1,6 @@
 import {ViewBudget} from './budget.js'
 import {waterMeter} from './reflection-meter.js'
-import {stopwatch,compileView} from './gpu.js'
+import {stopwatch,compileView,compileVisitor} from './gpu.js'
 import {motion,temporal} from './temporal.js'
 import {prepare} from './world.js'
 import {frameCar} from './lens.js'
@@ -70,6 +70,13 @@ function createView(world,width,height){
     await stream(v.s,true,(n,total)=>report('chunks',n,total))
     await report('probe')
     return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,report))
+  }
+  // The driving lens writes velocity. Reflections use a single colour
+  // attachment. Compile the two variants in turn on the approach.
+  async function prepareVisitor(group){
+    const {mirror}=world.reflection
+    await compileVisitor(renderer,group,scene,camera,temporalPass.image,history.channels)
+    await compileVisitor(renderer,group,scene,mirror.view,mirror.image)
   }
   async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
     const start=performance.now()
@@ -166,5 +173,5 @@ function createView(world,width,height){
     if(index===1)scale(1)
     return render(v,shot,1/24,index===1,index===1,0,0,false,{index,count})
   }
-  return {world,budget,stream,preflight,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
+  return {world,budget,stream,preflight,prepareVisitor,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
 }

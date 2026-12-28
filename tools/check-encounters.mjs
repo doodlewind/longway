@@ -183,6 +183,28 @@ try{
     assert.ok(await pixelFraction(await shot('restored'))<.06)
     console.log('dashboard, 1984, replay and retune passed')
 
+    // Check the real WebGPU backend. A shader first built in the passing
+    // shot can stall the wave even when every still looks right. Ignore
+    // terrain materials streamed on the same frames.
+    await read(()=>{
+      const {renderer,scene}=endlessRoad.rt.world
+      const {backend}=renderer
+      const visitors=new WeakSet(),parts=new WeakSet()
+      const stats=window.visitorShaders={actors:0,late:[]}
+      const prepare=renderer.compileAsync,create=backend.createRenderPipeline
+      renderer.compileAsync=function(root,eye,lights,...rest){
+        if(lights===scene&&root.isGroup&&!root.parent&&!visitors.has(root)){
+          visitors.add(root)
+          stats.actors++
+          root.traverse(object=>parts.add(object))
+        }
+        return prepare.call(this,root,eye,lights,...rest)
+      }
+      backend.createRenderPipeline=function(object,pending){
+        if(!pending&&parts.has(object.object))stats.late.push(object.material.type)
+        return create.call(this,object,pending)
+      }
+    })
     await view(0)
     await press('g')
     await press('r')
@@ -271,6 +293,9 @@ try{
     const cues=await read(()=>window.cues)
     console.log('foley',cues)
     for(const offset of [.552,3.423,2.30,0])assert.ok(cues.includes(offset),'audio cue '+offset)
+    const shaders=await read(()=>window.visitorShaders)
+    console.log('visitor shaders',shaders)
+    assert.deepEqual(shaders,{actors:3,late:[]})
     assert.equal(await page.locator('#problem').textContent(),'')
     assert.deepEqual(errors,[])
   }catch(error){

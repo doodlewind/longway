@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compileView} from '../src/gpu.js'
+import {compileView,compileVisitor} from '../src/gpu.js'
 import {pressSurfaces,surfaceMaps,surfaceSequence} from '../src/press.js'
 
 const image=(name,decode)=>({name,image:{decode}})
@@ -105,4 +105,38 @@ test('Failed preflight keeps the image covered and restores the renderer on ever
   assert.equal(backend.createRenderPipeline,create)
   await assert.rejects(compileView({backend},()=>{throw Error('Viewer lost')}),/Viewer lost/)
   assert.equal(backend.createRenderPipeline,create)
+})
+
+test('A visitor compiles off camera and releases the driving targets before the GPU replies',async()=>{
+  const culled={frustumCulled:true},unculled={frustumCulled:false}
+  const group={traverse:fn=>[culled,unculled].forEach(fn)}
+  const scene={},camera={},mirror={},history={},screen={},pending=Promise.withResolvers()
+  const renderer={
+    target:screen,channels:history,
+    getRenderTarget(){return this.target},
+    setRenderTarget(value){this.target=value},
+    getMRT(){return this.channels},
+    setMRT(value){this.channels=value},
+    compileAsync(object,eye,lights){
+      assert.equal(object,group)
+      assert.equal(eye,camera)
+      assert.equal(lights,scene)
+      assert.equal(this.channels,null)
+      assert.equal(this.target,mirror)
+      assert.ok(!culled.frustumCulled&&!unculled.frustumCulled)
+      return pending.promise
+    }
+  }
+  function restored(){
+    assert.equal(renderer.channels,history)
+    assert.equal(renderer.target,screen)
+    assert.ok(culled.frustumCulled&&!unculled.frustumCulled)
+  }
+  const loading=compileVisitor(renderer,group,scene,camera,mirror)
+  restored()
+  pending.resolve()
+  await loading
+  renderer.compileAsync=()=>{throw Error('Interrupted compile')}
+  assert.throws(()=>compileVisitor(renderer,group,scene,camera,mirror),/Interrupted compile/)
+  restored()
 })

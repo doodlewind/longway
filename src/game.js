@@ -505,7 +505,7 @@ export async function game(canvas,params,loading){
   ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
   loading.dismiss()
   loading=null
-  v.visits=new Visits(v.s,prefs.encounters!==false,cast(world))
+  v.visits=new Visits(v.s,prefs.encounters!==false,cast(world,rt.prepareVisitor))
   controls=input(canvas,action,ui.gesture,director.look)
   function tune(){
     v.station=sound.index
