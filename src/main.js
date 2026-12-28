@@ -1,3 +1,6 @@
+import {loader} from './loader.js'
+import {WebGPUUnavailable} from './graphics.js'
+
 const params=new URLSearchParams(location.search)
 const canvas=document.querySelector('canvas')
 async function main(){
@@ -9,14 +12,26 @@ async function main(){
     const {realtime}=await import('./realtime.js')
     window.lab=await realtime(canvas,width,height,undefined,params.get('quality')||'high')
   }else{
-    const {game}=await import('./game.js')
-    window.longway=await game(canvas,params)
+    const loading=loader(params)
+    try{
+      const {game}=await import('./game.js')
+      // Keep the existing diagnostics handle for saved capture scripts.
+      window.endlessRoad=window.longway=await game(canvas,params,loading)
+    }catch(error){
+      if(error.name==='AbortError'||error.name==='GPUOutOfMemoryError')loading.onDeviceLost?.()
+      if(document.querySelector('#recover').open)return
+      if(error instanceof WebGPUUnavailable){
+        loading.fail('WebGPU needed')
+        document.querySelector('#problem').textContent=error.message
+        return
+      }
+      loading.fail()
+      throw error
+    }
   }
 }
-window.ready=main().catch(e=>{
+window.ready=main()
+window.ready.catch(e=>{
   console.error(e)
-  document.querySelector('pre').textContent=e.message
-  document.querySelector('#loadstatus').textContent='Unable to start the drive'
-  document.querySelector('#loadingline').hidden=true
-  throw e
+  document.querySelector('#problem').textContent=e.message
 })

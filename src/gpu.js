@@ -49,6 +49,21 @@ export function gpuAttribute(renderer,attribute,kind='STORAGE'){
   renderer._attributes.update(attribute,AttributeType[kind])
   return renderer.backend.get(attribute).buffer
 }
+// The mountain compute pass overwrites every index before drawing. The
+// default r188 upload would retain a 57 MiB zero-filled CPU copy and send
+// it through the GPU process. Give Three the buffer directly, retaining
+// its normal registration/disposal and uint32 draw count.
+export function generatedIndex(renderer,count){
+  const index=new T.StorageBufferAttribute(0,1,Uint32Array)
+  index.count=count
+  index.array=null
+  const {backend}=renderer
+  backend.get(index).buffer=backend.device.createBuffer({
+    label:'Massif / visible triangles',size:count*4,
+    usage:GPUBufferUsage.INDEX|GPUBufferUsage.STORAGE
+  })
+  return index
+}
 // Normally r188 registers a geometry at first draw. A prefetched tile
 // could be evicted by a chapter jump without ever reaching a draw.
 // Register it first so its dispose handler also releases staged buffers.

@@ -2,6 +2,7 @@ import {chapters,chapterAt,LENGTH,clamp,mod} from './route.js'
 import {lenses} from './director.js'
 import {swatches} from './finish.js'
 import {icon} from './icons.js'
+import {mobile} from './picture.js'
 import './style.css'
 
 const shortcutList=[
@@ -17,9 +18,27 @@ const views=lenses.map((lens,i)=>`<button type="button" data-view="${i}">${lens}
 const colours=swatches.map(({name,code,rgb},i)=>`<button type="button" data-colour="${i}" aria-label="${name}, paint code ${code}"><i style="--swatch:#${rgb.toString(16)}">${icon('check')}</i><span>${name}<small>${code}</small></span></button>`).join('')
 const volume=(name,label)=>`<label>${label}<input type="range" id="${name}" min="0" max="100" step="1" aria-label="${label} volume"></label>`
 const options=['low','medium','high'].map(n=>`<button type="button" data-quality="${n}">${n}</button>`).join('')
+const gestures=`<div class="gestures">
+  <span>${icon('sideways')}Steer</span>
+  <span>${icon('up')}Accelerate</span>
+  <span>${icon('down')}Brake</span>
+</div>`
+const touchHelp=`
+  <section class="touch-help">
+    <p>Drag on the road</p>
+    ${gestures}
+    <ul>
+      <li>${icon('steering')}<span>Scenic Cruise resumes after you lift. For manual driving, tap the wheel before you drag.</span></li>
+      <li>${icon('camera')}<span>Tap the camera to choose a view.</span></li>
+      <li>${icon('sound')}<span>Turn all sound on or off.</span></li>
+      <li>${icon('radio')}<span>With sound on, tap the waves to pause the radio. Tap play to resume.</span></li>
+      <li>${icon('settings')}<span>Skip a song, adjust volume, change picture quality or open the roof.</span></li>
+      <li>${icon('pin')}<span>Tap a dot or drag along the route to travel to another spot.</span></li>
+    </ul>
+  </section>`
 const template=`
   <header>
-    <h1 class="signature">Longway</h1>
+    <h1 class="signature">Endless Road</h1>
     <nav aria-label="Drive settings">
       <div id="now" hidden>
         ${button('music','Pause radio (J)','radio','<span></span>')}
@@ -27,9 +46,16 @@ const template=`
       </div>
       ${button('sound','Sound on (M)','mute')}
       ${button('settings','Settings','settings','','aria-expanded="false" aria-controls="panel"')}
+      ${button('guide','Touch controls','help','','aria-expanded="false" aria-controls="panel" hidden')}
       ${button('full','Full screen (F)','full')}
     </nav>
   </header>
+  <aside id="touch-hint" hidden>
+    <b>Drag on the road</b>
+    ${gestures}
+    <small>Tap to show controls <i></i> ${icon('help')} for help</small>
+  </aside>
+  <div id="touch-point" aria-hidden="true"><i></i></div>
   <div id="controls">
     <section aria-label="Location" id="place">
       <div id="part"><b>01</b><i></i>05</div>
@@ -49,8 +75,8 @@ const template=`
     <div id="hint" hidden></div>
   </div>
   <section id="views" class="glass" aria-label="Camera" hidden>${views}</section>
-  <section class="glass" id="panel" aria-label="Settings" hidden>
-    <div class="title"><h2>Settings</h2>${button('close','Close','close')}</div>
+  <section class="glass" id="panel" aria-labelledby="panel-title" hidden>
+    <div class="title"><h2 id="panel-title">Settings</h2>${button('close','Close','close')}</div>
     <div id="setup">
       <p>1969 Porsche 912 Targa</p>
       <div class="swatches">${colours}</div>
@@ -66,13 +92,13 @@ const template=`
       <p>Picture quality</p>
       <div class="presets">${options}</div>
       <hr>
-      ${button('keys','Driving controls (?)','key','<span>Controls</span>'+icon('forward'))}
+      ${button('keys','Driving controls',mobile?'help':'key','<span>Controls</span>'+icon('forward'))}
     </div>
     <div id="help" hidden>
-      ${shortcutText}
+      ${mobile?touchHelp:shortcutText+`
       <p>Drag to drive</p>
-      <div class="copy">Drag sideways to steer and up or down to change speed. Release to let Scenic Cruise take the wheel.</div>
-      <button type="button" id="back">Back to settings</button>
+      <div class="copy">Drag sideways to steer, up to accelerate and down to brake. Release to let Scenic Cruise take the wheel.</div>`}
+      <button type="button" id="back">${mobile?'Open settings':'Back to settings'}</button>
       <footer>
         <a href="./CREDITS.txt" target="_blank" rel="noopener">Credits</a>
         <a href="./THIRD-PARTY.txt" target="_blank" rel="noopener">Software licences</a>
@@ -101,10 +127,55 @@ export function hud(app){
   const get=selector=>bar.querySelector(selector)
   const e=Object.fromEntries([...bar.querySelectorAll('[id]')].map(o=>[o.id,o]))
   const {views,panel}=e
+  const hint=e['touch-hint'],point=e['touch-point']
+  if(mobile){
+    bar.classList.add('touch')
+    e.guide.hidden=false
+    e.full.hidden=!document.fullscreenEnabled
+    e.full.append(document.createElement('span'))
+    e.setup.append(e.full)
+  }
   const title=get('#place h2'),chapter=get('#part b'),speed=get('#speed b')
   const mode=get('#pilot span'),lens=get('#lens span')
   let visible=false,locked=false,hideTimer,noteTimer,hovered=false,dragging=false,tabFocus=false
   let lastPart=-1,active=null,displayed='',muted=false
+  let taught=false,hintTimer,steering=false
+  function dismissHint(){
+    if(hint.hidden)return
+    clearTimeout(hintTimer)
+    hint.classList.remove('show')
+    hint.setAttribute('aria-hidden','true')
+    hintTimer=setTimeout(()=>{hint.hidden=true},420)
+  }
+  function teach(){
+    if(!mobile||taught||locked||app.paused)return
+    taught=true
+    hint.hidden=false
+    requestAnimationFrame(()=>{if(!hint.hasAttribute('aria-hidden'))hint.classList.add('show')})
+    hintTimer=setTimeout(()=>{dismissHint();autoHide(1200)},7500)
+  }
+  // Only the road captures driving drags. Map the dot to the exact
+  // dead zones and limits used by the simulation, including diagonals.
+  function gesture(pointer){
+    if(!pointer||app.paused||locked){
+      if(steering){
+        steering=false
+        point.classList.remove('show')
+        autoHide()
+      }
+      return
+    }
+    if(!steering){
+      if(!pointer.x&&!pointer.speed)return
+      dismissHint()
+      steering=true
+      clearTimeout(hideTimer)
+      point.style.left=pointer.start+'px'
+      point.style.top=pointer.y+'px'
+      point.classList.add('show')
+    }
+    point.firstChild.style.transform='translate('+pointer.x*29+'px,'+(-pointer.speed*29)+'px)'
+  }
   const notice=(text,symbol='')=>{
     if(locked)return
     note.replaceChildren()
@@ -121,7 +192,8 @@ export function hud(app){
   }
   function autoHide(delay=3200){
     clearTimeout(hideTimer)
-    if(!active&&!app.paused&&!hovered&&!dragging&&!tabFocus)hideTimer=setTimeout(()=>setVisible(false),delay)
+    if(!active&&!app.paused&&!hovered&&!dragging&&!steering&&!tabFocus&&
+      (hint.hidden||hint.hasAttribute('aria-hidden')))hideTimer=setTimeout(()=>setVisible(false),delay)
   }
   function wake(delay=3200){
     if(locked||!app.started)return
@@ -142,19 +214,22 @@ export function hud(app){
       active=null
     }
     e.settings.setAttribute('aria-expanded','false')
+    e.guide.setAttribute('aria-expanded','false')
     e.lens.setAttribute('aria-expanded','false')
     autoHide()
   }
   function open(box,help=false){
-    const hide=box===active&&!help
+    dismissHint()
+    const hide=box===active&&!help&&(box!==panel||e.help.hidden)
     close()
     if(hide)return
     locked=false
     active=box;box.hidden=false
     if(box===panel){
       e.setup.hidden=help;e.help.hidden=!help
-      get('#panel h2').textContent=help?'Controls':'Settings'
-      e.settings.setAttribute('aria-expanded','true')
+      get('#panel h2').textContent=help?(mobile?'Touch controls':'Controls'):'Settings'
+      const trigger=help&&mobile?e.guide:e.settings
+      trigger.setAttribute('aria-expanded','true')
       panel.scrollTop=0
     }else e.lens.setAttribute('aria-expanded','true')
     wake()
@@ -204,6 +279,7 @@ export function hud(app){
     glyph(e.music,sound.radio?'radio':'play',(sound.radio?'Pause':'Play')+' radio (J)')
     glyph(e.radio,sound.radio&&sound.enabled?'pause':'play',sound.radio&&sound.enabled?'Pause radio':'Play radio')
     glyph(e.full,document.fullscreenElement?'exit':'full',document.fullscreenElement?'Exit full screen (F)':'Full screen (F)')
+    if(mobile)e.full.lastChild.textContent=document.fullscreenElement?'Exit full screen':'Full screen'
   }
   function readRail(event){
     const rect=e.track.getBoundingClientRect()
@@ -238,7 +314,8 @@ export function hud(app){
     sound:()=>app.action('KeyM'),top:()=>app.action('KeyG'),radio:()=>app.action('KeyJ'),
     music:()=>app.action('KeyJ'),next:()=>app.action('KeyN'),skip:()=>app.action('KeyN'),
     close,keys:()=>open(panel,true),back:()=>{close();open(panel)},
-    lens:()=>open(views),settings:()=>open(panel)
+    lens:()=>open(views),settings:()=>open(panel),
+    guide:()=>active===panel&&!e.help.hidden?close():open(panel,true)
   }
   for(const [key,fn] of Object.entries(click))e[key].onclick=fn
   for(const b of bar.querySelectorAll('[data-view]'))b.onclick=()=>{app.camera(+b.dataset.view);close()}
@@ -248,14 +325,14 @@ export function hud(app){
     app.redraw()
   }
   for(const b of bar.querySelectorAll('[data-quality]'))b.onclick=()=>app.preset(b.dataset.quality)
-  for(const key of ['gain','level','nature']){
+  const levels=['gain','level','nature']
+  for(const key of levels){
     const control=e[key]
-    const show=()=>control.style.setProperty('--fill',control.value+'%')
-    control.value=Math.round(sound[key]*100);show()
     control.oninput=()=>{
       if(!sound.enabled)sound.toggle(true)
       sound[key]=Number(control.value)/100
-      show();sound.adjust();update()
+      control.style.setProperty('--fill',control.value+'%')
+      sound.adjust();update()
     }
   }
   for(const zone of bar.querySelectorAll('nav,#track,#middle,.glass')){
@@ -265,7 +342,8 @@ export function hud(app){
   window.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse')wake()},{passive:true})
   window.addEventListener('pointerdown',ev=>{
     tabFocus=false
-    if(active&&!active.contains(ev.target)&&!ev.target.closest('#lens,#settings'))close()
+    if(ev.target.closest('button'))dismissHint()
+    if(active&&!active.contains(ev.target)&&!ev.target.closest('#lens,#settings,#guide'))close()
     wake()
   })
   bar.addEventListener('focusin',ev=>{
@@ -278,7 +356,7 @@ export function hud(app){
     if(b&&ev.detail)b.blur()
     wake();update()
   })
-  function resumeHud(){if(app.paused)locked=false;wake();update()}
+  function resumeHud(){if(app.paused)locked=false;else teach();wake();update()}
   function diagnostics(p,stats) {
     if(debug.hidden)return
     debug.textContent=[
@@ -288,7 +366,14 @@ export function hud(app){
       p.draws+' draws   bake '+p.paving.toFixed(2)+' ms'
     ].join('\n')
   }
-  return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,
-    enable:()=>{bar.inert=false},
+  return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,gesture,
+    enable(){
+      for(const key of levels){
+        e[key].value=Math.round(sound[key]*100)
+        e[key].style.setProperty('--fill',e[key].value+'%')
+      }
+      bar.inert=false
+      teach()
+    },
     debug:()=>{debug.hidden=!debug.hidden},help:()=>open(panel,true),get active(){return !!active}}
 }

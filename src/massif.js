@@ -2,7 +2,8 @@ import {alluvium,riverbed} from './shingle.js'
 import {planes} from './materials.js'
 import {attribute,positionLocal,vec3,sampler} from 'three/tsl'
 import {marineVeil} from './marine.js'
-import {countIndirect,gpuAttribute,compute,makeBuffer,indirect} from './gpu.js'
+import {countIndirect,gpuAttribute,compute,makeBuffer,indirect,generatedIndex} from './gpu.js'
+import {mobile} from './picture.js'
 import * as T from 'three/webgpu'
 import {texture,positionWorld,positionGeometry,cameraPosition,vec2,varying,wgslFn} from 'three/tsl'
 import {air,clearAir} from './light.js'
@@ -618,7 +619,8 @@ function compact(scene,renderer,heights,mat,l,detail=false,table,field){
   if(detail)geo.setAttribute('uv',new T.BufferAttribute(uvs,2))
   else geo.setAttribute('crownShade',new T.BufferAttribute(postShadows(field,{xyz,boxes}),1))
   geo.setAttribute('sector',new T.BufferAttribute(centres,1))
-  const idx=new T.StorageBufferAttribute(new Uint32Array(clusters*U*V*6),1)
+  const count=clusters*U*V*6
+  const idx=mobile?generatedIndex(renderer,count):new T.StorageBufferAttribute(count,1,Uint32Array)
   geo.setIndex(idx)
   const args=indirect(renderer,geo,0,1)
   const posts=detail?null:deltaRanges(heights,boxes)

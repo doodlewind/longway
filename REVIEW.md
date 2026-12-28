@@ -1,6 +1,6 @@
-# Longway on the road
+# Endless Road — Southern Alps
 
-[Open the drive](https://longway-southern-alps.vercel.app/) · [Compare full frames](film/frames.jpg) · [Inspect 1:1 crops](film/sampling.jpg)
+[Open the drive](https://endlessroad-alps.vercel.app/) · [Compare full frames](film/frames.jpg) · [Inspect 1:1 crops](film/sampling.jpg)
 
 The road runs from a tussock valley to the coast. It is a fictional drive. The ice, drainage and scree draw on New Zealand survey data. The limestone spires draw on survey data from Sassolungo. The road alignment, scale changes and order of the views were composed for the drive.
 

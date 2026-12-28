@@ -105,6 +105,7 @@ export function contactPass(renderer){
   function makeTarget(w,h){
     const t=new T.StorageTexture(w,h)
     t.type=T.HalfFloatType
+    t.generateMipmaps=false
     renderer.initTexture(t)
     return t
   }

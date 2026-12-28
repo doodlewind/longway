@@ -1,0 +1,25 @@
+// A rotated phone can have a wider viewport than a laptop window. Pick
+// one memory budget for the entire drive, including landscape and iPadOS
+// with a trackpad. Never swap the terrain set on a live quality change.
+export function touchDevice(coarse,agent,points){
+  return coarse||/iPhone|iPad|iPod|Android/i.test(agent)||points>1&&/Macintosh/i.test(agent)
+}
+export const mobile=typeof window!=='undefined'&&touchDevice(
+  matchMedia('(pointer: coarse)').matches,navigator.userAgent,navigator.maxTouchPoints)
+
+// Limit both the display history and the primary colour, motion and depth
+// buffers. Still photographs use every display pixel even at reduced scale.
+const compact={
+  low:   {shown:540000, drawn:360000, cube:128,sun:1024,sky:1024},
+  medium:{shown:900000, drawn:620000, cube:192,sun:1536,sky:1536},
+  high:  {shown:1440000,drawn:1060000,cube:256,sun:2048,sky:2304}
+}
+const desktop={
+  low:   {shown:2100000,drawn:1250000,cube:256,sun:2048,sky:2048},
+  medium:{shown:3700000,drawn:2100000,cube:384,sun:3072,sky:4096},
+  high:  {shown:5200000,drawn:3700000,cube:512,sun:4096,sky:5120},
+  film:  {cube:512,sun:4096,sky:6144}
+}
+export function picture(quality,small=mobile){
+  return (small&&quality!=='film'?compact:desktop)[quality]
+}

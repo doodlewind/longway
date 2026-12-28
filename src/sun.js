@@ -1,4 +1,5 @@
 import {ridgeShadow,extent} from './ridge-shadow.js'
+import {mobile,picture} from './picture.js'
 import {lightRange} from './relief.js'
 import {armShader} from './grip.js'
 // Orthographic reverse-Z cascades. Direct depth passes share GPU buffers per
@@ -280,14 +281,15 @@ function layer(renderer,res,r,anchor){
 export function sunMaps(renderer,light,quality='film'){
   const device=renderer.backend.device
   const ctx=depthBindings(device,renderer)
-  const resolution=q=>q==='film'||q==='high'?4096:q==='low'?2048:3072
+  const resolution=q=>picture(q).sun
+  const far=mobile&&quality!=='film'?1024:2048
   const size=resolution(quality)
   // The Targa, including rack and suspension movement, fits a 2.26 m
   // sphere. Crop the prior 4.35 m projection to its central 75% on both
   // axes. Texel pitch and the 128 m low-sun depth range stay unchanged.
-  const levels=[layer(renderer,size*.75,3.2625,0),layer(renderer,Math.min(3072,size),49,1.7),layer(renderer,Math.min(2048,size),325,12)]
+  const levels=[layer(renderer,size*.75,3.2625,0),layer(renderer,Math.min(3072,size),49,1.7),layer(renderer,far,325,12)]
   const nodes=levels.map(l=>l.node),maps=levels.map(l=>l.projected)
-  const horizon=ridgeShadow(renderer,light,layer(renderer,2048,extent,142))
+  const horizon=ridgeShadow(renderer,light,layer(renderer,far,extent,142))
   const daylight=p=>light.direct(p).mul(horizon.factor(p))
   const visibility=(p,n)=>cascades(p,n,light.dir,...nodes,...maps)
   const primary=visibility(positionWorld,normalWorld).toVar()

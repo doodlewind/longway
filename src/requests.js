@@ -61,6 +61,7 @@ export function requests(worker,install){
     return job.promise
   }
   const request=data=>enqueue(data,true)
+  request.stop=stop
   // Only the transferable arrays are prefetched. Installing future
   // meshes here would evict them on the next warmup jump. stop() keeps
   // early failures for the first call that needs the result.

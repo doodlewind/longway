@@ -21,7 +21,7 @@ function dial(cube){
     }
   }
   g.fillRect(49,115,944,2)
-  g.font='small-caps 26px Georgia';g.fillText('Longway',520,236)
+  g.font='small-caps 26px Georgia';g.fillText('Endless Road',520,236)
   const plate=new T.CanvasTexture(canvas)
   plate.colorSpace=T.SRGBColorSpace
   plate.anisotropy=4

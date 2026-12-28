@@ -6,19 +6,31 @@ import {prepare} from './world.js'
 import {frameCar} from './lens.js'
 import {exposure,optics,shadowTravel} from './optics.js'
 import {sunSample} from './develop.js'
+import {pixels} from './cadence.js'
 import {TILE} from './route.js'
 
 const faces=[5,0,4,1,2,3]
-export async function realtime(canvas,width,height,progress=()=>{},quality='high',stations=[]){
-  const world=await prepare(canvas,width,height,p=>progress(p*.57),quality,stations)
+export function dimensions(quality){
+  return pixels(Math.max(1,innerWidth),Math.max(1,innerHeight),devicePixelRatio||1,quality)
+}
+export async function realtime(canvas,width,height,loading,quality='high',stations=[]){
+  const world=await prepare(canvas,width,height,loading,quality,stations)
   try{
-    return createView(world,width,height,progress)
+    await loading?.stage('camera')
+    if(loading){
+      const size=dimensions(loading.quality)
+      width=size.width
+      height=size.height
+      world.renderer.setSize(width,height,false)
+      world.camera.aspect=width/height
+    }
+    return createView(world,width,height)
   }catch(error){
     world.dispose()
     throw error
   }
 }
-function createView(world,width,height,progress){
+function createView(world,width,height){
   const {renderer,camera,scene}=world
   const timer=stopwatch(renderer.backend.device)
   const budget=new ViewBudget()
@@ -47,16 +59,18 @@ function createView(world,width,height,progress){
     temporalPass.size(w,h)
     Object.assign(profile,{scale:factor,w,h})
   }
-  async function stream(s,brief=false){
+  async function stream(s,brief=false,progress){
     previousTile=Math.floor(s/TILE)
-    return await world.stream(s,brief)
+    return await world.stream(s,brief,progress)
   }
   // Hidden views need every pipeline, including mirrors and the probe.
   // Leave view-dependent texture synthesis and the second reflection
   // bounce for the actual starting station under the loading screen.
   async function preflight(v,shot,report=()=>{}){
-    await stream(v.s,true)
-    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,report))
+    await stream(v.s,true,(n,total)=>report('chunks',n,total))
+    await report('probe')
+    const progress=t=>report('shaders',t,1)
+    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,progress))
   }
   async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
     const start=performance.now()
@@ -130,5 +144,5 @@ function createView(world,width,height,progress){
     if(index===1)scale(1)
     return render(v,shot,1/24,index===1,index===1,0,0,false,{index,count})
   }
-  return {world,budget,progress,stream,preflight,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
+  return {world,budget,stream,preflight,render,freeze,resize,scale,profile,get temporal(){return temporalPass},get streaming(){return streaming}}
 }

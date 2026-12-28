@@ -1,5 +1,9 @@
 // One optical size across the instrument bar.
 const paths={
+  help:'<circle cx="12" cy="12" r="9.4"/><path d="M9.25 9a2.8 2.8 0 0 1 5.55.55c0 2.5-2.8 2.4-2.8 4.35M12 17h.01" stroke-width="1.9"/>',
+  sideways:'<path d="M2 12h20M7 7l-5 5 5 5m10-10 5 5-5 5"/>',
+  up:'<path d="M12 21V3m-6 6 6-6 6 6"/>',
+  down:'<path d="M12 3v18m-6-6 6 6 6-6"/>',
   play:'<path fill="currentColor" stroke="none" d="M6.5 4.2a1 1 0 011.5-.86l13 7.8a1 1 0 010 1.72l-13 7.8a1 1 0 01-1.5-.86z"/>',
   pause:'<path stroke-width="3.75" d="M8 5.5v13M16 5.5v13"/>',
   steering:'<circle cx="12" cy="12" r="9.4"/><path d="M2.8 10.5Q12 7.4 21.2 10.5M3 13c5 0 7.5 3 7.5 8M21 13c-5 0-7.5 3-7.5 8"/><circle cx="12" cy="12.5" r="1.08"/>',

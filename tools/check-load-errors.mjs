@@ -39,7 +39,7 @@ try{
       }
     },failure)
     if(failure==='survey'){
-      await page.route('**/terrain/massif.bin',async route=>{
+      await page.route(/\/terrain\/massif\.bin(?:\?|$)/,async route=>{
         // Let uploads start, then interrupt the delta survey.
         await page.waitForFunction(()=>checked.submitted>=10,null,{polling:40})
         await route.fulfill({status:503,contentType:'text/plain',body:'Simulated survey outage'})

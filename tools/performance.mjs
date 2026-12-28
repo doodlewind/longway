@@ -24,7 +24,7 @@ try{
  await p.goto(URL_BASE+'?'+QUERY)
  await p.waitForFunction(()=>window.ready!==undefined)
  await p.evaluate(()=>window.ready)
- if(AUDIO)await p.keyboard.press('m')
+ if(await p.evaluate(()=>longway.sound.enabled)!==!!AUDIO)await p.keyboard.press('m')
  const start=Date.now()
  console.log('loaded',await p.evaluate(()=>longway.loadingMs))
  const rec=await p.evaluate(async ({secs,tile})=>{

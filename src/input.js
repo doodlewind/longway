@@ -2,11 +2,13 @@ import {clamp} from './route.js'
 const driving=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'])
 const dead=(v,d=.109)=>Math.sign(v)*clamp((Math.abs(v)-d)/(1-d))
 
-export function input(canvas,action){
+export function input(canvas,action,gesture){
   const down=new Set(),subs=new AbortController()
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:subs.signal})
   const pointer={id:null,start:0,y:0,x:0,speed:0}
   const release=()=>{
+    if(pointer.touch)gesture?.()
+    pointer.touch=false
     pointer.id=null
     pointer.x=pointer.speed=0
   }
@@ -28,6 +30,7 @@ export function input(canvas,action){
     if(e.button!==0||pointer.id!==null)return
     canvas.setPointerCapture(e.pointerId)
     pointer.id=e.pointerId;pointer.start=e.clientX;pointer.y=e.clientY
+    pointer.touch=e.pointerType==='touch'
     action('grab',e)
   })
   on(canvas,'pointermove',e=>{
@@ -36,6 +39,7 @@ export function input(canvas,action){
     const h=Math.min(135,window.innerHeight*.23)
     pointer.x=dead((e.clientX-pointer.start)/w,.045)
     pointer.speed=dead((pointer.y-e.clientY)/h,.17)
+    if(pointer.touch)gesture?.(pointer)
   })
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(canvas,ev,e=>{
     if(e.pointerId===pointer.id)release()

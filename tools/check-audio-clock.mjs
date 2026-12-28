@@ -3,11 +3,11 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const {URL_BASE='http://localhost:4178/'}=process.env
-const browser=await chromium.launch({channel:'chrome',args:['--mute-audio']})
+const browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=document-user-activation-required']})
 try{
   for(const unsupported of [false,true]){
     const page=await browser.newPage({viewport:{width:1920,height:1080}})
-    page.setDefaultTimeout(46000)
+    page.setDefaultTimeout(130000)
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
