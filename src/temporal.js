@@ -1,4 +1,5 @@
 import {contactPass} from './contact.js'
+import {targetLifetime} from './gpu.js'
 import {mobile} from './picture.js'
 import {fineExposure} from './fine-exposure.js'
 import {dropsPass} from './droplets.js'
@@ -58,7 +59,7 @@ export function motion(car){
   // Match the empty colour target so the sky writes motion in gaps.
   channels.setClearColor('path',0,0)
   channels.setBlendMode('path',channels.getBlendMode('output'))
-  return {channels,start(camera,cut,offset){
+  return {channels,targets:targetLifetime(),start(camera,cut,offset){
     origin=offset
     now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     if(cut)view.copy(now)
@@ -460,6 +461,7 @@ function primary(w,h) {
 }
 export function temporal(renderer,width,height,auto,motionData,mist){
   const {device}=renderer.backend
+  const {targets}=motionData
   const previous=[frameBuffer(renderer,width,height),frameBuffer(renderer,width,height)]
   const display=frameBuffer(renderer,width,height)
   const stock=develop(display,width,height)
@@ -508,7 +510,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     // adaptive scale changes can exceed a phone's entire frame budget.
     if(pool.size>(mobile?1:3)){
       const [id,first]=pool.entries().next().value
-      pool.delete(id);first.dispose()
+      pool.delete(id);targets.retire(first)
     }
   }
   size(width,height)
@@ -518,7 +520,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     renderer.setMRT(motionData.channels)
     renderer.setRenderTarget(current)
     try{
-      await renderer.compileAsync(scene,camera,null,e=>report(e.loaded/e.total))
+      await targets.compile(current,()=>renderer.compileAsync(scene,camera,null,e=>report(e.loaded/e.total)))
     }finally{
       renderer.setMRT(null)
       renderer.setRenderTarget(null)
@@ -541,6 +543,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     const droplets=mist.active&&!still&&strength>0
     mist.separate.value=+droplets
     renderer.render(scene,camera)
+    targets.submitted(current)
     mist.separate.value=0
     renderer.setMRT(null)
     renderer.setRenderTarget(null)
@@ -598,7 +601,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     frame++
   }
   function dispose(){
-    for(const target of pool.values())target.dispose()
+    for(const target of pool.values())targets.retire(target)
     pool.clear()
     for(const t of [...previous,display])t.dispose()
     arcade?.dispose()

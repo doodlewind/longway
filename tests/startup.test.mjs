@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compileView,compileVisitor} from '../src/gpu.js'
+import {compileView,compileVisitor,targetLifetime} from '../src/gpu.js'
 import {pressSurfaces,surfaceMaps,surfaceSequence} from '../src/press.js'
 
 const image=(name,decode)=>({name,image:{decode}})
@@ -107,7 +107,55 @@ test('Failed preflight keeps the image covered and restores the renderer on ever
   assert.equal(backend.createRenderPipeline,create)
 })
 
-test('A visitor compiles off camera and releases the driving targets before the GPU replies',async()=>{
+test('Resizing during a visitor compile protects its original and most recently drawn depth buffers',async()=>{
+  const targets=targetLifetime(),released=[]
+  const [a,b,c,d,e]='abcde'.split('').map(id=>({dispose:()=>released.push(id)}))
+  const one=Promise.withResolvers(),two=Promise.withResolvers()
+  const first=targets.compile(a,()=>one.promise)
+  const second=targets.compile(a,()=>two.promise)
+  targets.retire(a)
+  targets.submitted(b)
+  targets.retire(b)
+  targets.retire(c) // intermediate phone size, never drawn
+  assert.deepEqual(released,['c'])
+  one.resolve()
+  await first
+  assert.deepEqual(released,['c'])
+  targets.submitted(d)
+  targets.retire(d)
+  assert.deepEqual(released,['c','b'])
+  two.reject(Error('interrupted'))
+  await assert.rejects(second,/interrupted/)
+  assert.deepEqual(released,['c','b','a','d'])
+  targets.submitted(e)
+  targets.retire(e)
+  assert.deepEqual(released,['c','b','a','d','e'])
+})
+
+test('Overlapping compiles on successive targets drain even when a compiler throws synchronously',async()=>{
+  const targets=targetLifetime(),released=[]
+  const a={dispose:()=>released.push('a')},b={dispose:()=>released.push('b')}
+  const one=Promise.withResolvers(),two=Promise.withResolvers()
+  const first=targets.compile(a,()=>one.promise)
+  targets.retire(a)
+  const second=targets.compile(b,()=>two.promise)
+  targets.retire(b)
+  two.resolve()
+  await second
+  assert.deepEqual(released,[]) // a is still compiling against b's context
+  one.resolve()
+  await first
+  assert.deepEqual(released,['a','b'])
+  const c={dispose:()=>released.push('c')}
+  await assert.rejects(targets.compile(c,()=>{
+    targets.retire(c)
+    assert.deepEqual(released,['a','b'])
+    throw Error('lost')
+  }),/lost/)
+  assert.deepEqual(released,['a','b','c'])
+})
+
+test('A visitor compiles off camera and restores the renderer before the GPU replies',async()=>{
   const culled={frustumCulled:true},unculled={frustumCulled:false}
   const group={traverse:fn=>[culled,unculled].forEach(fn)}
   const scene={},camera={},mirror={},history={},screen={},pending=Promise.withResolvers()

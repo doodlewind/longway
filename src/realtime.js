@@ -75,7 +75,8 @@ function createView(world,width,height){
   // attachment. Compile the two variants in turn on the approach.
   async function prepareVisitor(group){
     const {mirror}=world.reflection
-    await compileVisitor(renderer,group,scene,camera,temporalPass.image,history.channels)
+    const target=temporalPass.image
+    await history.targets.compile(target,()=>compileVisitor(renderer,group,scene,camera,target,history.channels))
     await compileVisitor(renderer,group,scene,mirror.view,mirror.image)
   }
   async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){

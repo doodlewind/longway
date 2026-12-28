@@ -29,6 +29,47 @@ export async function compileView(renderer,draw){
   }
 }
 
+// r188 compiles a render list in slices. Each item refers to the target
+// captured on entry AND a render context shared by all draws with the
+// same MRT. A draw between slices can rebind its depth texture. Keep both
+// alive across adaptive scale changes and whole viewport replacements.
+// Unused intermediate sizes can still be released immediately on phones.
+export function targetLifetime(){
+  const compiling=new Map(),retired=new Set()
+  let bound=null
+  function collect(){
+    for(const target of retired){
+      if(compiling.has(target)||target===bound)continue
+      retired.delete(target)
+      target.dispose()
+    }
+  }
+  function submitted(target){
+    if(!compiling.size||target===bound)return
+    bound=target
+    collect()
+  }
+  function retire(target){
+    if(compiling.has(target)||target===bound)retired.add(target)
+    else target.dispose()
+  }
+  async function compile(target,begin){
+    compiling.set(target,(compiling.get(target)??0)+1)
+    try{
+      const work=begin()
+      submitted(target)
+      return await work
+    }finally{
+      const remaining=compiling.get(target)-1
+      if(remaining)compiling.set(target,remaining)
+      else compiling.delete(target)
+      if(!compiling.size)bound=null
+      collect()
+    }
+  }
+  return {compile,submitted,retire}
+}
+
 // The approaching actor is still detached, often behind the current
 // camera. Include all of its parts, including the unlit headlamp flares.
 // With the initialized r188 standard pipeline, compileAsync collects
