@@ -22,6 +22,8 @@ PHONE=1 URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
 WEBKIT=1 URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
 ```
 
-The browser checks use local Chrome and Playwright WebKit. Each takes a full stop, a real-time wait for the kea, a replay, a crossing and two passes. They test the physical dash targets, the palette on screen, the switch in Settings and the sounds reaching Web Audio. The phone checks rotate the viewport. Chrome also tests a second thumb on the horn while braking. Screenshots go to `.cache/encounters/check/` unless you set `OUT`.
+The browser checks use local Chrome and Playwright WebKit. Each takes a full stop, a real-time wait for the kea, a replay, a crossing and two passes. They test the physical dash targets, the switch in Settings and the sounds reaching Web Audio. The phone checks rotate the viewport. Chrome also tests a second thumb on the horn while braking. Screenshots go to `.cache/encounters/check/` unless you set `OUT`.
+
+The 1984 check samples the displayed picture in both orientations on touchscreens. At least 98% of the samples must belong to the eight-bit palette. This catches smoothing when a browser stretches the Low quality canvas to fill a high-density screen. Replay should restore normal scaling for the film, then bring back the sharp pixels until you retune.
 
 The simulation in [visits.js](../src/encounters/visits.js) advances on the car's fixed clock. A pause freezes it. Seeking clears the visitors and chooses sites for the new lap. [cast.js](../src/encounters/cast.js) requests each actor only on approach, after the opening film. If an actor can't load in time, the car continues through an empty stretch of road. [The tests](../tests/encounters.test.mjs) cover this fallback, separation at the mirrors, a held accelerator, an interrupted arrival, the two leather pulls and different display rates.

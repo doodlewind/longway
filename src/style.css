@@ -14,6 +14,9 @@
   -webkit-tap-highlight-color:transparent;
 }
 #road{cursor:grab;touch-action:none}
+/* Keep the radio's pixel edges through the final canvas scale on a
+   high-density display. A replay always uses the opening's own filter. */
+:root:not(.projecting) #road.retro{image-rendering:pixelated}
 #road:active{cursor:grabbing}
 .free #road{cursor:none}
 [hidden]{display:none!important}
@@ -153,6 +156,11 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   opacity:0;transition:opacity .48s;pointer-events:none
 }
 #missed-wave.show{opacity:1}
+/* Leave the dials clear as Cinema widens back to the driver's view. */
+@media (orientation:portrait){
+  #missed-wave{font-size:clamp(15px,4.1vw,17px);text-shadow:0 0 2px #050a10,0 1px 4px #050a10,0 1px 11px #030811}
+  #missed-wave.inside{bottom:39.6%}
+}
 #signal{
   position:fixed;right:max(var(--edge),env(safe-area-inset-right));bottom:max(29%,128px);z-index:2;
   border-radius:50%;width:48px;height:48px;background:#14191696;

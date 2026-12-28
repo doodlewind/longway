@@ -493,13 +493,16 @@ export async function game(canvas,params,loading){
   loading=null
   v.visits=new Visits(v.s,prefs.encounters!==false,cast(world))
   controls=input(canvas,action,ui.gesture)
-  v.station=sound.index
-  v.retro=sound.retro
+  function tune(){
+    v.station=sound.index
+    v.retro=sound.retro
+    canvas.classList.toggle('retro',v.retro)
+  }
+  tune()
   if(v.retro)dirty=true
   sound.onSong=title=>{
     if(app.paused&&(v.station!==sound.index||v.retro!==sound.retro))dirty=true
-    v.station=sound.index
-    v.retro=sound.retro
+    tune()
     ui.notice(title,'radio')
     ui.update()
   }

@@ -165,6 +165,7 @@ export function hud(app){
     const show=!!events&&!locked&&!bar.inert&&!active
     const since=v.time-events?.missed
     const visible=show&&since>.46&&since<3.61
+    if(visible)whisper.classList.toggle('inside',!!v.cockpit)
     if(missed!==visible){
       missed=visible
       if(visible)whisper.textContent='You ignored a fellow air-cooled driver.'

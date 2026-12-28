@@ -5,7 +5,7 @@ import {chromium,webkit,devices} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import {sites} from '../src/encounters/visits.js'
+import {sites,arrival} from '../src/encounters/visits.js'
 import {inks} from '../src/intro/inks.js'
 
 const {URL_BASE='http://127.0.0.1:4180/',OUT='.cache/encounters/check',WEBKIT,PHONE=WEBKIT}=process.env
@@ -77,6 +77,7 @@ try{
     await settled()
   }
   const shot=tag=>page.screenshot({path:prefix+tag+'.png'})
+  const filter=()=>read(()=>getComputedStyle(document.getElementById('road')).imageRendering)
   async function twoThumbs(){
     // Brake with one finger on the road. The second contact doesn't
     // generate a click on mobile Chrome, so verify the live pointer path.
@@ -146,15 +147,20 @@ try{
     await at('dial')
     await until(()=>endlessRoad.drive.state.retro&&endlessRoad.sound.live.source.loop)
     await settled()
+    assert.equal(await filter(),'pixelated')
     await shot('dial')
     await view(1)
     const pixelated=await pixelFraction(await shot('retro'))
     console.log('1984 colour fraction',pixelated)
-    assert.ok(pixelated>.86)
+    assert.ok(pixelated>.98,'The browser blended the 1984 palette during display scaling')
     if(PHONE){
       await page.setViewportSize(portrait)
       await until(()=>endlessRoad.rt.profile.width<endlessRoad.rt.profile.height)
       await settled()
+      await until(()=>getComputedStyle(document.getElementById('road')).opacity==='1')
+      const vertical=await pixelFraction(await shot('portrait'))
+      console.log('1984 portrait colour fraction',vertical)
+      assert.ok(vertical>.98)
     }
     await press('p')
     await until(()=>endlessRoad.drive.state.s>6358)
@@ -169,12 +175,15 @@ try{
     await settled()
     await press('i')
     await page.locator('#intro-skip').waitFor({state:'visible',timeout:90000})
+    assert.equal(await filter(),'auto')
     await click('intro-skip')
     await until(()=>endlessRoad.started&&endlessRoad.paused&&endlessRoad.settled,undefined,60000)
     assert.ok(await read(()=>endlessRoad.drive.state.retro))
+    assert.equal(await filter(),'pixelated')
     await press('Shift+n')
     await until(()=>!endlessRoad.drive.state.retro&&endlessRoad.sound.title==='Afterglow')
     await settled()
+    assert.equal(await filter(),'auto')
     assert.ok(await pixelFraction(await shot('restored'))<.06)
     console.log('dashboard, 1984, replay and retune passed')
 
@@ -186,13 +195,17 @@ try{
     await page.keyboard.up('s')
     await until(()=>endlessRoad.drive.state.visits.parked>17,undefined,35000)
     assert.ok(await read(()=>!endlessRoad.drive.state.visits.kea))
-    await until(()=>endlessRoad.drive.state.visits.kea?.tug===0)
+    await until(t=>endlessRoad.drive.state.visits.kea?.age>t,arrival+.34)
     await shot('landing')
+    await until(()=>endlessRoad.drive.state.visits.kea?.tug===0)
     await until(()=>endlessRoad.drive.state.visits.kea?.tug===1)
     await shot('tug')
     await page.keyboard.down('w')
     await until(()=>endlessRoad.drive.state.visits.kea?.leaving>0)
     await page.keyboard.up('w')
+    // A captured frame can still show the crouch immediately after
+    // the key release. Wait until both feet have cleared the rack.
+    await until(()=>endlessRoad.drive.state.visits.kea?.offset?.y>.24)
     await shot('takeoff')
     await until(()=>!endlessRoad.drive.state.visits.kea)
     assert.equal(await read(()=>endlessRoad.drive.state.visits.look),0)
@@ -247,6 +260,16 @@ try{
     assert.equal(await note.textContent(),'You ignored a fellow air-cooled driver.')
     await until(()=>+getComputedStyle(document.getElementById('missed-wave')).opacity>.98)
     await shot('miss')
+    if(PHONE){
+      // Keep the caption clear of the instruments both during the
+      // passing shot and after Cinema returns to the regular cockpit.
+      assert.ok(await note.evaluate(el=>el.classList.contains('inside')))
+      await until(()=>{
+        const v=endlessRoad.drive.state
+        return v.time-v.visits.missed>2.1
+      })
+      await shot('miss-wide')
+    }
     await note.waitFor({state:'detached'})
     console.log('wave, return signal and missed greeting passed')
     const cues=await read(()=>window.cues)
