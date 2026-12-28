@@ -1,6 +1,6 @@
 # Endless Road
 
-A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 Targa. Two suitcases ride on the roof. There is no traffic, timer or destination.
+A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 Targa. Two suitcases ride on the roof. There's no timer or destination.
 
 [![Endless Road in Tasman Valley](film/opening.jpg)](https://endlessroad-alps.vercel.app/)
 
@@ -16,7 +16,9 @@ In the **v2 development build**, the opening film follows the same lakeside bend
 
 Use **Replay intro** in Settings or press **I** during a drive. The car waits at the same position, with the same camera and pause state, until you skip or finish the film. A direct link to a camera or location and the system's reduced-motion setting open the illustrated route notes instead. You can also set `?intro=0` or `?intro=1` explicitly.
 
-The radio plays when you enter the drive if sound is enabled. Tap the song to pause or use the next-track button to change it. During the route notes, tap **Listen while loading** to start the radio early.
+The radio plays when you enter the drive if sound is enabled. Tap the song to pause or use the next-track button to change it. During the route notes, tap **Listen while loading** to start the radio early. In v2, you can also tune by tapping either end of the radio scale in Driver view.
+
+V2 has a few rare roadside encounters. Turn **Settings → Roadside encounters** off at any time to have the road to yourself. On touchscreens, a small horn or headlight button appears when you can interact. The wheel centre also sounds the horn. On a gamepad press the left stick to flash or the right stick to honk. For a closer view of the luggage, leave the camera on Cinema when parking with the roof open.
 
 On a touchscreen, **drag left or right to steer, up to accelerate and down to brake**. Combine directions in a single drag. Lift your finger to let Scenic Cruise take over, or tap the steering wheel for sustained manual control. The guide fades away as you drive. Tap the road to reveal the controls and tap **?** for the guide. The camera changes your view, the speaker toggles sound, and the waves pause the radio. Tap a dot or drag along the route to change location.
 
@@ -43,6 +45,8 @@ The car starts in Scenic Cruise. Cinema view changes the camera automatically. U
 | Space or P | Pause and resume |
 | [ and ] | Go to the previous or next chapter |
 | M, J, N | Toggle sound, toggle the radio, skip a track |
+| Shift + N | Tune back one station |
+| L, B | Flash the headlights, sound the horn |
 | H, F, ? | Hide or show controls, full screen, keyboard help |
 | Backtick | Frame rate, rendering time and streaming diagnostics |
 
@@ -76,6 +80,8 @@ Phones and tablets share one set of compact textures across quality changes. The
 
 See [the opening film](tools/INTRO.md) for the timeline, camera and grip controls, capture commands and verification steps. The [Targa study](tools/coachwork/README.md) documents the body dimensions and photo comparisons.
 
+The [roadside notes](tools/ENCOUNTERS.md) give away all four secrets and include locations and playback checks.
+
 Run `npm test` for the deterministic tests. The browser checks need the development server at port 4178 and an installed copy of Chrome. Run GPU benchmarks one at a time. Use the preview build at 4180 for performance measurements.
 
 ```sh
@@ -87,6 +93,9 @@ ONLY=mobile THROTTLE=3 node tools/check-loader.mjs  # 3 MB/s with 70 ms delay
 WEBKIT=1 node tools/check-loader.mjs  # optional, requires Playwright WebKit with WebGPU
 node tools/check-touch.mjs           # mobile gestures, High, rotation and device recovery
 WEBKIT=1 node tools/check-touch.mjs
+URL_BASE=http://127.0.0.1:4192/ node tools/check-encounters.mjs
+URL_BASE=http://127.0.0.1:4192/ PHONE=1 node tools/check-encounters.mjs
+URL_BASE=http://127.0.0.1:4192/ WEBKIT=1 node tools/check-encounters.mjs
 
 # Check the HTTP cache across a full Chrome restart on the deployed build
 URL_BASE=https://endlessroad-alps.vercel.app/ node tools/check-http-cache.mjs

@@ -75,7 +75,7 @@ fn treadPattern(st:vec2f) -> vec3f{
 
 // Moulded vertical prisms and the horizontal cut-off of a sealed-beam unit.
 // Vary their density between the diffuser, the centre and the perimeter.
-const flutes=wgslFn(`
+export const flutes=wgslFn(`
 fn sealedBeam(local:vec2f)->vec4f{
   // Tangent coordinates on a 212 mm aperture. The main beam, flare
   // wings and small lower prisms were pressed on separate tool paths.
@@ -211,7 +211,7 @@ fn lampSeat(p:vec3f,ambient:f32)->f32 {
 
 // The shield and socket occupy more of the view in the silvered
 // dish than in direct sight. Each flute displaces the reflected edge.
-const socket=wgslFn(`
+export const socket=wgslFn(`
 fn shieldReturn(uv:vec2f,axes:vec2f,flute:vec2f)->vec3f {
   let r=length(uv);
   let width=max(.008,length(fwidth(uv)));
@@ -335,6 +335,10 @@ export function finishes(a,cube,light,bodyMatrix){
   const paint=mix(ivory,vec3(.202,.145,.105),dirt)
   const shellAO=lampContact(relative,occlusion)
   shell.colorNode=paint.mul(shellAO).mul(topLight)
+  // Opaque materials can share the unused 0…1 range of the motion
+  // receiver channel. Keep the original sprite's ivory and tail lamps
+  // recognisable in shadow on the extra radio station.
+  shell.receiverNode=float(.75)
   // Dust kicked up from the road broadens the reflected footprint on
   // the lower panels. Preserve a clear reflection above the beltline.
   const coatMip=varnish.y.negate().smoothstep(.023,.261).mul(low.smoothstep(.27,.69).oneMinus()).mul(1.58).add(dirt.mul(1.2)).add(.134)
@@ -506,6 +510,7 @@ export function finishes(a,cube,light,bodyMatrix){
   // horizontal divider and tiny corner prisms move through the highlight.
   for(const [name,hex,cols] of [['amber',0xe57412,57],['ruby',0xb00617,17],['prism',0xbbb6ae,11],['reflector',0x9e0910,21]]){
     const f=metal(name,hex,.281,.158)
+    if(name!=='prism')f.receiverNode=float(name==='amber'?.625:.5)
     const color=uniform(new T.Color(hex))
     const u=uv().x,h=uv().y
     const edge=u.min(u.oneMinus()).min(h.min(h.oneMinus())).smoothstep(.022,.144)

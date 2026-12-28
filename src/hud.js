@@ -9,6 +9,7 @@ const shortcutList=[
   ['Steer','A D', '← →'],['Accelerate / brake','W S','↑ ↓'],['Scenic Cruise','R'],
   ['Change camera','C'],['Targa top','G'],['Pause drive','Space'],
   ['Previous / next chapter','[ ]'],['Sound','M'],['Radio / next song','J','N'],
+  ['Previous song','Shift N'],['Flash headlights','L'],['Horn','B'],
   ['Replay intro','I'],['Full screen','F'],['Show or hide controls','H'],['Performance','`']
 ]
 const shortcutText=shortcutList.map(([title,...keys])=>`<div><span>${title}</span>${keys.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')
@@ -30,8 +31,9 @@ const touchHelp=`
     <ul>
       <li>${icon('steering')}<span>Scenic Cruise resumes after you lift. For manual driving, tap the wheel before you drag.</span></li>
       <li>${icon('camera')}<span>Tap the camera to choose a view.</span></li>
+      <li>${icon('horn')}<span>Tap the horn or headlight button when it appears. The wheel centre also sounds the horn.</span></li>
       <li>${icon('sound')}<span>Turn all sound on or off.</span></li>
-      <li>${icon('radio')}<span>With sound on, tap the waves to pause the radio. Tap play to resume.</span></li>
+      <li>${icon('radio')}<span>Tap the waves to pause the radio. In Driver view, turn your phone sideways and tap either end of the radio scale to tune.</span></li>
       <li>${icon('settings')}<span>Skip a song, adjust volume, change picture quality or open the roof.</span></li>
       <li>${icon('pin')}<span>Tap a dot or drag along the route to travel to another spot.</span></li>
     </ul>
@@ -79,6 +81,7 @@ const template=`
     <div class="title"><h2 id="panel-title">Settings</h2>${button('close','Close','close')}</div>
     <div id="setup">
       ${button('replay','Replay intro','play','<span>Replay intro</span>')}
+      <button id="visitors" type="button" role="switch" aria-checked="true">Roadside encounters<span class="toggle"></span></button>
       <hr>
       <p>1969 Porsche 912 Targa</p>
       <div class="swatches">${colours}</div>
@@ -125,7 +128,22 @@ export function hud(app){
   // The loader covers the buttons, but keyboard focus would otherwise
   // reach them while the scene and preset controls are being created.
   bar.inert=!app.started
-  document.body.append(bar,note,debug)
+  const whisper=document.createElement('div')
+  whisper.id='missed-wave'
+  whisper.setAttribute('role','status')
+  const signal=document.createElement('button')
+  signal.id='signal'
+  signal.hidden=true
+  // Signal on contact. A second finger while steering doesn't generate
+  // a click, and waiting for a release can miss an oncoming car. Keep
+  // keyboard and assistive clicks without sending a second signal.
+  signal.onclick=event=>{if(!event.detail)app.action(signal.dataset.key)}
+  signal.onpointerdown=event=>{
+    if(event.button!==0)return
+    event.preventDefault()
+    app.action(signal.dataset.key)
+  }
+  document.body.append(bar,note,debug,whisper,signal)
   const get=selector=>bar.querySelector(selector)
   const e=Object.fromEntries([...bar.querySelectorAll('[id]')].map(o=>[o.id,o]))
   const {views,panel}=e
@@ -141,6 +159,32 @@ export function hud(app){
   const mode=get('#pilot span'),lens=get('#lens span')
   let visible=false,locked=false,hideTimer,noteTimer,hovered=false,dragging=false,tabFocus=false
   let lastPart=-1,active=null,displayed='',muted=false
+  let missed=false
+  function encounters(v){
+    const events=v.visits
+    const show=!!events&&!locked&&!bar.inert&&!active
+    const since=v.time-events?.missed
+    const visible=show&&since>.46&&since<3.61
+    if(missed!==visible){
+      missed=visible
+      if(visible)whisper.textContent='You ignored a fellow air-cooled driver.'
+      whisper.classList.toggle('show',visible)
+    }
+    // On phones, bring the one relevant control into thumb reach
+    // without revealing the whole HUD or naming the encounter.
+    let key
+    if(show&&mobile&&!app.paused){
+      if(events.other?.gap>3&&events.other.reply===null)key='KeyL'
+      if(events.flock?.walking&&events.flock.yielding&&!events.flock.watched)key='KeyB'
+    }
+    if(!key){signal.hidden=true;return}
+    if(signal.hidden||signal.dataset.key!==key){
+      signal.dataset.key=key
+      signal.innerHTML=icon(key==='KeyB'?'horn':'headlamp')
+      signal.setAttribute('aria-label',key==='KeyB'?'Honk':'Flash headlights')
+      signal.hidden=false
+    }
+  }
   let taught=false,hintTimer,arrival,steering=false
   function dismissHint(){
     if(hint.hidden)return
@@ -214,6 +258,7 @@ export function hud(app){
       note.classList.remove('show')
       setVisible(false)
     }else wake()
+    encounters(drive.state)
   }
   function close(){
     if(active){
@@ -251,6 +296,7 @@ export function hud(app){
     const v=drive.state
     const d=mod(v.s,LENGTH)
     const part=chapterAt(d)
+    encounters(v)
     if(lastPart!==part){
       lastPart=part
       chapter.textContent=padded(part+1)
@@ -261,7 +307,7 @@ export function hud(app){
       speed.textContent=String(Math.round(v.speed*3.6))
       e.played.style.width=d/LENGTH*100+'%'
     }
-    const id=[app.paused,app.quality,director.mode,v.open,v.cruise,v.assistance,v.color,
+    const id=[app.paused,app.quality,director.mode,v.open,v.cruise,v.assistance,v.color,v.visits?.enabled,!!v.visits?.look,
       sound.enabled,sound.radio,sound.title,!!document.fullscreenElement].join('/')
     if(id===displayed)return
     displayed=id
@@ -271,6 +317,7 @@ export function hud(app){
     const view=director.active(v)
     lens.textContent=lenses[view]
     e.top.setAttribute('aria-checked',v.open)
+    e.visitors.setAttribute('aria-checked',v.visits?.enabled!==false)
     select('[data-colour]','colour',v.color)
     for(const b of views.querySelectorAll('[data-view]')){
       const i=+b.dataset.view,tag=b.querySelector('small')
@@ -320,6 +367,7 @@ export function hud(app){
     full:()=>app.action('KeyF'),pilot:()=>app.action('KeyR'),playing:()=>app.action('Space'),
     sound:()=>app.action('KeyM'),top:()=>app.action('KeyG'),radio:()=>app.action('KeyJ'),
     music:()=>app.action('KeyJ'),next:()=>app.action('KeyN'),skip:()=>app.action('KeyN'),
+    visitors:()=>app.action('encounters'),
     replay:()=>{close();app.action('KeyI')},
     close,keys:()=>open(panel,true),back:()=>{close();open(panel)},
     lens:()=>open(views),settings:()=>open(panel),
@@ -352,7 +400,7 @@ export function hud(app){
     tabFocus=false
     if(ev.target.closest('button'))dismissHint()
     if(active&&!active.contains(ev.target)&&!ev.target.closest('#lens,#settings,#guide'))close()
-    wake()
+    if(ev.target!==signal)wake()
   })
   bar.addEventListener('focusin',ev=>{
     if(ev.target.matches(':focus-visible')){
@@ -384,6 +432,7 @@ export function hud(app){
       note.classList.remove('show')
       setVisible(false)
       bar.inert=true
+      encounters(drive.state)
       hovered=tabFocus=false
     },
     enable(clearView=0){

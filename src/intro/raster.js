@@ -1,3 +1,4 @@
+import {inks} from './inks.js'
 import {alpine,spur,foothill,roll,dice,roadside} from './bend.js'
 import {framing} from './phosphor.js'
 import {bitmap,sprite,pen} from './sprite.js'
@@ -18,15 +19,15 @@ function scenery(w,h,eight){
   const X=a=>Math.round(u(a)),Y=b=>Math.round(v(b))
   const unit=scale/288
   if(eight){
-    ink.rect('#4480f4',0,0,w+extra*2,h)
-    ink.rect('#74bcfc',0,Y(.25),w+2*extra,h)
-    ink.rect('#a4e4fc',0,Y(.33),w+2*extra,h)
+    ink.rect(inks.sky,0,0,w+extra*2,h)
+    ink.rect(inks.air,0,Y(.25),w+2*extra,h)
+    ink.rect(inks.ice,0,Y(.33),w+2*extra,h)
     for(const [s,t,r] of [[.48,.08,6],[.74,.085,10],[.88,.125,7],[.265,.08,5],[.978,.02,6]]){
       for(let i=0;i<7;i++){
         const y=Math.round((1-Math.abs(i-3)*.26)*r)
-        ink.rect('#fcfcfc',X(s)+i*4,Y(t)-y,7,y)
+        ink.rect(inks.paper,X(s)+i*4,Y(t)-y,7,y)
       }
-      ink.rect('#a4e4fc',X(s)+4,Y(t),20,2)
+      ink.rect(inks.ice,X(s)+4,Y(t),20,2)
     }
   }else{
     for(let j=0;j<h;j++){
@@ -75,12 +76,12 @@ function scenery(w,h,eight){
       }
     }
   }
-  const snow=eight?['#fcfcfc','#a4e4fc']:['#fff4c9','#f4bfdf','#fffaec']
-  peak(alpine,eight?['#4058c8','#74bcfc','#305094']:['#9562b3','#e6779c','#663f9a','#fda6ad'],snow,41)
-  peak(foothill,eight?['#28449c','#486abc','#203878']:['#633584','#a8539a','#482d80','#884899'],null,14)
+  const snow=eight?[inks.paper,inks.ice]:['#fff4c9','#f4bfdf','#fffaec']
+  peak(alpine,eight?[inks.peak,inks.air,'#305094']:['#9562b3','#e6779c','#663f9a','#fda6ad'],snow,41)
+  peak(foothill,eight?[inks.ridge,inks.moraine,inks.shade]:['#633584','#a8539a','#482d80','#884899'],null,14)
   const slope=bitmap(w+extra*2,h)
   Object.assign(ink,pen(slope.getContext('2d')))
-  peak(spur,eight?['#1c2860','#4058a4','#283878']:['#2a2058','#60418b','#3f296b','#93518a'],null,32)
+  peak(spur,eight?[inks.near,'#4058a4','#283878']:['#2a2058','#60418b','#3f296b','#93518a'],null,32)
   // Broken bands of trees make a distinct nearer silhouette in parallax.
   for(let i=0;i<128;i++){
     const a=.518-i*.0054,foot=Y(.469)-i*.14*unit
@@ -94,7 +95,7 @@ function scenery(w,h,eight){
 
 function pine(eight,id){
   const a=bitmap(48,86),ink=pen(a.getContext('2d'))
-  const shade=eight?'#102c4c':'#201843',green=eight?'#008858':'#265073',mint=eight?'#80d010':'#46ba94'
+  const shade=eight?inks.deep:'#201843',green=eight?inks.pine:'#265073',mint=eight?inks.sprig:'#46ba94'
   ink.rect(eight?'#482814':'#381333',21,42,7,44)
   ink.rect(eight?'#b66830':'#fb835c',26,42,2,42)
   const levels=eight?5:8
@@ -123,14 +124,14 @@ export function raster(w,h,eight){
   const car=sprite(eight),trees=[0,1,2].map(i=>pine(eight,i))
   const {sin,round,max,floor}=Math
   const post=bitmap(8,43),sign=pen(post.getContext('2d'))
-  sign.rect(eight?'#1c2860':'#312047',0,0,8,43)
+  sign.rect(eight?inks.near:'#312047',0,0,8,43)
   sign.rect('#faf3dc',0,0,6,40)
-  sign.rect(eight?'#b24829':'#ff453a',0,5,7,8)
-  const grass=eight?['#80b420','#54a020']:['#8c405f','#9e465f','#b3515e','#c95c60']
-  const track=eight?['#666890','#666890']:['#483c68','#55496f']
-  const stone=eight?['#f8b840','#ec9428']:['#be7180','#cf8394']
-  const strip=eight?'#fcfcfc':'#ffe9c7'
-  const lake=eight?'#009cfc':'#0ec8d5'
+  sign.rect(eight?inks.case:'#ff453a',0,5,7,8)
+  const grass=eight?[inks.grass,inks.field]:['#8c405f','#9e465f','#b3515e','#c95c60']
+  const track=eight?[inks.tar,inks.tar]:['#483c68','#55496f']
+  const stone=eight?[inks.stone,inks.ochre]:['#be7180','#cf8394']
+  const strip=eight?inks.paper:'#ffe9c7'
+  const lake=eight?inks.lake:'#0ec8d5'
   const line=[]
   const roadY=s=>point(s,0)[1]
   // Build the perspective table only once. One sprite row or texture
@@ -195,7 +196,7 @@ export function raster(w,h,eight){
         rect(strip,edgeX-(sign>0?edge:0),j,edge,1)
         rect(band?(eight?'#d82800':'#fb3945'):strip,edgeX-(sign<0?edge*2:0),j,edge*2,1)
       }
-      if(band===1&&roll(z*3,6)<2&&width>3)rect(eight?'#f8b840':'#ffab70',x-r-width*2.9,j,width,.03*width)
+      if(band===1&&roll(z*3,6)<2&&width>3)rect(eight?inks.stone:'#ffab70',x-r-width*2.9,j,width,.03*width)
     }
     for(const obj of objects){
       const {kind,s,x,h,id}=obj

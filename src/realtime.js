@@ -99,6 +99,9 @@ function createView(world,width,height){
     profile.work=world.light.work=plan.work
     world.light.detail=plan.detail
     world.update(v,v.time,still&&sunSample(still.index),preflight?'preflight':refresh?'start':null)
+    // A shorter exposure preserves the returning hand against the
+    // mountains at the two cars' combined speed.
+    if(v.visits?.other?.wave)shutter*=1-.67*v.visits.other.wave
     shadowTravel(world.sun.travel,world.auto.car.quaternion,v.speed,shutter)
     camera.far=shot.enclosed?2.85:41000
     frameCar(camera,v,shot)
@@ -138,7 +141,7 @@ function createView(world,width,height){
         await temporalPass.compile(scene,camera,t=>preflight('shaders',t,1))
         await preflight('frame')
       }
-      temporalPass.draw(scene,camera,dt,cut,shutter,v.speed,v.origin,optics(shot,camera.aspect),still)
+      temporalPass.draw(scene,camera,dt,cut,shutter,v.speed,v.origin,optics(shot,camera.aspect),still,v.retro)
     }finally{
       if(cropped)shell.restore()
       world.light.sampleBias.value=0

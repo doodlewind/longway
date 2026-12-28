@@ -2,6 +2,7 @@ import {Batch,surface as M} from './mesh.js'
 import {carPoint} from './bend.js'
 import {claret,honey,ties} from '../luggage.js'
 import spec from '../coachwork.json' with {type:'json'}
+import {panels} from './touring.js'
 
 const paint=0xfff2cf,chrome=0xcadee9,glass=0x182840,black=0x151628
 const {sin,cos,PI}=Math
@@ -190,19 +191,13 @@ const surfaces={
   disc:[chrome,M.chrome],headlamp:[chrome,M.chrome]
 }
 function unpack(b,packed){
-  const data=new DataView(packed),decoder=new TextDecoder()
-  for(let base=0;base<data.byteLength;){
-    const name=decoder.decode(new Uint8Array(packed,base,16)).replace(/\0/g,'')
+  for(const {name,vertices,normals,indices} of panels(packed)){
     const [col,kind]=surfaces[name]
-    const n=data.getUint16(base+16,true),count=data.getUint16(base+18,true)
-    const offset=base+20,idx=offset+10*n
-    for(let j=0;j<count;j++){
-      const p=offset+data.getUint16(idx+2*j,true)*10
-      const xyz=k=>data.getInt16(p+k*2,true)/14000
-      const normal=k=>data.getInt8(p+6+k)/127
-      b.vertex(carPoint(xyz(0),xyz(1)+(kind===M.blades?.005:0),xyz(2)),[normal(0),normal(1),normal(2)],col,kind,[xyz(0),kind===M.blades?xyz(2):xyz(1)])
+    for(const i of indices){
+      const p=i*3,x=vertices[p],y=vertices[p+1],z=vertices[p+2]
+      b.vertex(carPoint(x,y+(kind===M.blades?.005:0),z),
+        [normals[p],normals[p+1],normals[p+2]],col,kind,[x,kind===M.blades?z:y])
     }
-    base=idx+count*2
   }
 }
 export function targa(epoch,packed){

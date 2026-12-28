@@ -68,6 +68,22 @@ and `src/cabin.js`. The reflections on the veneer and gear knob use the
 window openings in `src/cabin-light.js`. Check those relationships with
 `node --test tests/cabin.test.mjs tests/targa.test.mjs` after rebuilding.
 
+## Roadside encounters
+
+* `.venv/bin/python tools/dial_1984.py` uses FFmpeg and the included
+  `public/sound/daybreak.mp3` to rebuild `1984.mp3`. The two pulse
+  voices, triangle bass and noise percussion follow the original mix.
+* `wayside.mp3` contains a horn, landing, departure and leather creak.
+  Keep the source offsets in `src/encounters/foley.js` in sync when
+  editing this reel. The drive loads it when road sounds are enabled.
+* The [roadside visitors](ENCOUNTERS.md) use the existing models.
+  The passing car reuses the opening film's `src/intro/touring.bin`.
+  Its driver, the kea's feathers and the sheep's coats use geometry
+  assembled in `src/encounters/` when approaching each location.
+
+The opening film has two short recordings of its own, `detents.mp3`
+and `turnover.mp3`. See [the film notes](INTRO.md) for timing.
+
 ## Land, water and vegetation
 
 These commands fetch and process several gigabytes of survey data. They
@@ -241,7 +257,9 @@ remaining half of the treeline atlas. Check `npm test` after a rebake.
 
 ## Audio
 
-The original radio tracks and engine recording were made with Sound.
-The six playable MP3s are included. `bash tools/audio.sh` remasters
-the local WAV originals from `.cache/raw/` with FFmpeg. Those recording
-sessions are separate from this repository.
+The five original radio tracks and base engine recording were made
+with Sound. The game includes their MP3s. `bash tools/audio.sh`
+remasters the local WAV originals from `.cache/raw/` with FFmpeg.
+Those recording sessions are separate from this repository. See
+[Roadside encounters](#roadside-encounters) for the hidden track
+and the other sound effects.

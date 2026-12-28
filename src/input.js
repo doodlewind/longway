@@ -30,11 +30,13 @@ export function input(canvas,action,gesture){
     if(e.button!==0||pointer.id!==null)return
     canvas.setPointerCapture(e.pointerId)
     pointer.id=e.pointerId;pointer.start=e.clientX;pointer.y=e.clientY
+    pointer.tapped=e.timeStamp
     pointer.touch=e.pointerType==='touch'
     action('grab',e)
   })
   on(canvas,'pointermove',e=>{
     if(e.pointerId!==pointer.id)return
+    if(Math.hypot(e.clientX-pointer.start,e.clientY-pointer.y)>7)pointer.tapped=-Infinity
     const w=Math.min(156,window.innerWidth*.19)
     const h=Math.min(135,window.innerHeight*.23)
     pointer.x=dead((e.clientX-pointer.start)/w,.045)
@@ -42,19 +44,24 @@ export function input(canvas,action,gesture){
     if(pointer.touch)gesture?.(pointer)
   })
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(canvas,ev,e=>{
-    if(e.pointerId===pointer.id)release()
+    if(e.pointerId!==pointer.id)return
+    const tap=ev==='pointerup'&&e.timeStamp-pointer.tapped<480&&
+      Math.hypot(e.clientX-pointer.start,e.clientY-pointer.y)<=7
+    release()
+    if(tap)action('tap',e)
   })
   const has=(a,b)=>+(down.has(a)||down.has(b))
   const buttons={0:'Space',2:'KeyC',3:'KeyR',4:'BracketLeft',5:'BracketRight',9:'KeyP'}
   const sample={steering:0,brake:0,throttle:0}
   const last=[]
+  const mapping=Object.entries({...buttons,10:'KeyL',11:'KeyB'})
   function read(){
     let pad
     for(const p of navigator.getGamepads?.()||[])if(p?.connected){pad=p;break}
     let horizontal=0,accel=0,brake=0
     if(pad){
       const button=i=>pad.buttons[i]?.value||0
-      for(const [i,code] of Object.entries(buttons)){
+      for(const [i,code] of mapping){
         const pressed=button(i)>.43
         if(pressed&&!last[i])action(code)
         last[i]=pressed

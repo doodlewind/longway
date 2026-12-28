@@ -138,7 +138,7 @@ export function counters(metres){
   return [(45312+Math.floor(t/10))%100000,(276+t)%10000]
 }
 const instrument=wgslFn(`
-fn instrument(art:texture_2d<f32>,s:sampler,st:vec2f,odometer:vec2f,direction:vec3f,sky:vec3f,bias:f32,lamps:vec3f)->vec3f{
+fn instrument(art:texture_2d<f32>,s:sampler,st:vec2f,odometer:vec2f,direction:vec3f,sky:vec3f,bias:f32,lamps:vec4f)->vec3f{
   let tile=st.x*6.;
   let offset=vec2f(fract(tile)-.5,.5-st.y)*512.;
   let local=offset/256.;
@@ -180,6 +180,10 @@ fn instrument(art:texture_2d<f32>,s:sampler,st:vec2f,odometer:vec2f,direction:ve
     glow+=green*(.91-.69*smoothstep(5.,21.,dy))*(1.-smoothstep(18.,21.,dy))*lamps.y;
     glow+=red*sector*lamps.z*(.018+.073*exp(-11.*local.x*local.x));
   }
+  if(floor(tile)==2.){
+    let rBlue=length(offset-vec2f(0.,191.));
+    glow+=vec3f(.037,.29,1.53)*(1.-smoothstep(9.,16.,rBlue))*lamps.w;
+  }
   return ink*(.266*shade+.022)+glow;
 }`)
 // Concentric tooling on the aluminium centre of each hand.
@@ -218,7 +222,7 @@ export function warningLamps(state){
 export function instruments(group,metal,bakelite,cube,sampleBias,light){
   const dials=new T.MeshBasicNodeMaterial()
   const art=texture(dialFaces())
-  const distance=uniform(new T.Vector2()),lamps=uniform(new T.Vector3())
+  const distance=uniform(new T.Vector2()),lamps=uniform(new T.Vector4())
   const reflection=cubeTexture(cube,reflectVector,3.4).rgb
   dials.colorNode=instrument(art,sampler(art),uv(),distance,positionViewDirection,reflection,sampleBias,lamps)
   const cap=new T.MeshBasicNodeMaterial()
@@ -284,7 +288,7 @@ export function instruments(group,metal,bakelite,cube,sampleBias,light){
   return {pivots,update(state){
     const {speed=18,rpm=870+speed*128,travel=state.s,time=state.s/18}=state
     distance.value.fromArray(counters(travel))
-    lamps.value.fromArray(warningLamps(state))
+    lamps.value.set(...warningLamps(state),state.visits?.beam||0)
     const ignition=state.intro?.ignition
     const awake=ignition?ease(contacts.ignition,contacts.ignition+1.32,ignition.time):1
     hand(0,-28+awake*(2+52*(.91-.63*(travel%162000)/162000)))

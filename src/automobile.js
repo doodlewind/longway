@@ -272,6 +272,10 @@ function luggage(body,a,{rail:trim,brass,oak},cube){
   }
   consolidate(rack)
   consolidate(bags)
+  // Keep the normal draw batches. Only the four belt finishes contain
+  // vertices which need to flex with the pecking of a perched kea.
+  const belts=new Set([leather,welt,rubber,thread])
+  bags.traverse(o=>{if(belts.has(o.material))o.geometry.userData.strap=true})
   return bags
 }
 export function automobile(scene,a,cube,light) {
@@ -334,7 +338,9 @@ export function automobile(scene,a,cube,light) {
     dash.update(state)
     occupant.update(state)
     braking.value=state.brake||0
-    light.lamps.value=beam.value=state.lamps??r.lamps
+    const flash=state.visits?.beam||0
+    beam.value=Math.max(state.lamps??r.lamps,flash)
+    light.lamps.value=Math.max(beam.value,flash*2.8)
     bags.rotation.x=Math.sin(s*1.47)*.001
     bags.position.y=Math.sin(s*1.61)*.0012
     for(const {pivot,steering,front} of wheels){

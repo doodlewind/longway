@@ -345,6 +345,16 @@ export function groundVariant({id,snowy,openCountry}){
   return start>11400&&start+TILE<31938?'coast':'open'
 }
 
+const visitingShadow=wgslFn(`
+fn visitingShadow(p:vec3f,other:vec4f,contact:texture_2d<f32>,s:sampler)->f32{
+  if(all(other.zw==vec2f(0.))){return 0.;}
+  let q=p.xz-other.xy;
+  if(dot(q,q)>17.){return 0.;}
+  let local=vec2f(q.x*other.z-q.y*other.w,dot(q,other.wz));
+  let st=local/vec2f(4.4,6.8)+.5;
+  return textureSampleLevel(contact,s,st,0.).r;
+}`)
+
 export function surfaceMaterials(a,l,cube) {
   const road=new T.MeshPhysicalNodeMaterial({metalness:0,roughness:.86,side:T.DoubleSide})
   const v=uv()
@@ -366,13 +376,20 @@ export function surfaceMaterials(a,l,cube) {
   const moved=positionWorld.sub(l.axle)
   const local=vec2(moved.x.mul(l.axes.x).sub(moved.z.mul(l.axes.y)),moved.z.mul(l.axes.x).add(moved.x.mul(l.axes.y)))
   const occ=texture(a.contact,local.div(vec2(4.4,6.8)).add(.5)).r
+  l.visitor=uniform(new T.Vector4(0,0,0,0))
+  const contact=texture(a.contact)
+  // This occlusion moves independently. Only the hero belongs in
+  // the shutter's body-relative penumbra calculation below.
+  const cover=occ.max(visitingShadow(positionWorld,l.visitor,contact,sampler(contact)))
   // Reserve 1.125 to 1.375 in the motion target for the immediate
   // road. Keep the water meter's 1.5 threshold clear.
   const shade=l.carShade.mul(weather.z.oneMinus()).max(occ).mul(.25).add(1.125)
   const along=moved.dot(l.dir)
   const across=moved.sub(l.dir.mul(along))
-  road.receiverNode=across.dot(across).lessThan(4.3*4.3).select(shade,1.)
-  road.colorNode=road.colorNode.mul(occ.mul(1.075).clamp(0,.965).oneMinus())
+  // The unshadowed seal has its own palette entry on the arcade dial.
+  // Stay below the 1.09 motion threshold so the exposure is unchanged.
+  road.receiverNode=across.dot(across).lessThan(4.3*4.3).select(shade,1.05)
+  road.colorNode=road.colorNode.mul(cover.mul(1.075).clamp(0,.965).oneMinus())
   road.emissiveNode=road.colorNode.mul(poolsOfLight(l,weather.z,v.x))
   // Road cuts across distant headlands share the air of their slope.
   // Sample scattering and transmittance on the 2 m grid, then apply

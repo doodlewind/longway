@@ -1,5 +1,7 @@
 // One optical size across the instrument bar.
 const paths={
+  headlamp:'<path d="M12.3 5.5q10 .4 10 6.5t-10 6.5q-3.1-6.5 0-13ZM2 6h6m-7 4h6m-6 4h6m-5 4h6"/>',
+  horn:'<path d="M4.2 10h5.3L17 5v14l-7.5-5H4.2a2 2 0 1 1 0-4ZM8 14v2.5a2.9 2.9 0 1 0 5.8 0M20 9q2.8 3 0 6"/>',
   help:'<circle cx="12" cy="12" r="9.4"/><path d="M9.25 9a2.8 2.8 0 0 1 5.55.55c0 2.5-2.8 2.4-2.8 4.35M12 17h.01" stroke-width="1.9"/>',
   sideways:'<path d="M2 12h20M7 7l-5 5 5 5m10-10 5 5-5 5"/>',
   up:'<path d="M12 21V3m-6 6 6-6 6 6"/>',

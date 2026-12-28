@@ -42,7 +42,7 @@ function radio(dash,{metal,satin,bakelite,pad,diamond},light){
   block(dash,satin,x,.655,-.281,.105,.048,.004,.002)
   block(dash,bakelite,x,.655,-.279,.101,.044,.003,.00143)
   piece(dash,new T.PlaneGeometry(.098,.029),dial(light),x,.662,-.2773)
-  block(dash,diamond,x+.011,.662,-.277,.00086,.029,.00044,.0002)
+  const needle=block(dash,diamond,x+.011,.662,-.277,.0011,.029,.00044,.0002)
   for(const s of [-1,1]){
     const dx=x+s*.074
     turned(dash,bakelite,dx,.656,-.294,[[0,-2],[17,0],[17,2],[14,5],[6,6],[6,16],[0,16]])
@@ -77,6 +77,7 @@ function radio(dash,{metal,satin,bakelite,pad,diamond},light){
     turned(dash,bakelite,dx,.726,z,[[0,7],[8,7],[10,8],[10,15],[9,16],[6,16.7],[0,16.8]])
     if(i)turned(dash,satin,dx,.726,z,[[1,16.8],[2,16.8],[2,17.5],[1,17.6],[1,16.8]],16)
   }
+  return needle
 }
 
 function air(dash,{bakelite,satin,metal,pad,diamond}){
@@ -138,5 +139,5 @@ export function fascia(dash,materials,light){
   emblem(dash,metal,bakelite)
 
   air(dash,materials)
-  radio(dash,materials,light)
+  return radio(dash,materials,light)
 }

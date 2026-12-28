@@ -62,6 +62,52 @@ test('The loading radio can crossfade without an engine and continue into the fi
   assert.deepEqual(decoded,['daybreak','drift'])
 })
 
+test('The extra detent is manual, loops, and remembers its position across radio pauses',async()=>{
+  const {sound,decoded,tick}=radio()
+  await sound.play(4)
+  await sound.next()
+  assert.equal(sound.title,'First Light · 1984')
+  assert.equal(sound.retro,true)
+  assert.equal(sound.live.source.loop,true)
+  tick(111);tick(242)
+  assert.deepEqual(decoded,['ebb','1984'])
+  sound.musicToggle()
+  assert.equal(sound.offset,2)
+  assert.equal(sound.retro,true)
+  tick(292);sound.musicToggle()
+  await sound.tracks.get(5)
+  assert.equal(sound.live.since,290)
+  await sound.next(-1)
+  assert.equal(sound.title,'Afterglow')
+  assert.equal(sound.retro,false)
+  assert.equal(sound.live.source.loop,false)
+  await sound.next();await sound.next()
+  assert.equal(sound.title,'First Light')
+  assert.equal(sound.retro,false)
+})
+
+test('The image follows the audible station even when tuning is interrupted',async()=>{
+  const {sound}=radio()
+  await sound.play(4)
+  let complete
+  sound.decode=async name=>name==='1984'?new Promise(r=>{complete=r}):{duration:120}
+  const waiting=sound.next()
+  assert.equal(sound.retro,false)
+  await sound.next()
+  complete({duration:96})
+  await waiting
+  assert.equal(sound.title,'First Light')
+  assert.equal(sound.retro,false)
+  let errors=0
+  sound.error=()=>errors++
+  await sound.play(4)
+  sound.decode=async()=>{throw Error('Offline')}
+  await sound.next()
+  assert.equal(errors,1)
+  assert.equal(sound.title,'Afterglow')
+  assert.equal(sound.retro,false)
+})
+
 test('Muting a replay before its first handoff still prepares the drive on subsequent unmute',()=>{
   const {sound,decoded,tick}=radio()
   const mixer=sound.env

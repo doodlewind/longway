@@ -12,6 +12,7 @@ import {exposure,pupilSample} from './optics.js'
 import * as T from 'three/webgpu'
 import {Fn,clipSpace,output,positionLocal,uniform,vec4,vec2,varying,mrt} from 'three/tsl'
 import {halton,develop} from './develop.js'
+import {arcadeDisplay} from './encounters/raster-drive.js'
 
 export function motion(car){
   const coachwork=new WeakSet()
@@ -476,7 +477,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
   const inside=view(image.texture),outside=view(roundImage.texture)
   const bind=(pipeline,resources)=>device.createBindGroup({
     layout:pipeline.getBindGroupLayout(0),entries:resources.map((resource,binding)=>({binding,resource})).filter(e=>e.resource)})
-  let current,frame=0
+  let current,frame=0,arcade
   function setup(target){
     if(target.jobs)return
     const rgb=view(contact.create(target).texture),path=view(target.textures[1])
@@ -515,7 +516,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
       renderer.setRenderTarget(null)
     }
   }
-  function draw(scene,camera,dt,cut=false,strength=1,speed=0,origin=0,focus,still){
+  function draw(scene,camera,dt,cut=false,strength=1,speed=0,origin=0,focus,still,retro=false){
     const w=current.width,h=current.height
     cut=cut||!frame
     // A long time step invalidates reprojection. Reflected views and
@@ -580,13 +581,18 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     prior.copy(transform)
     originOfView=origin
     device.queue.submit([encoder.finish()])
-    stock.show(renderer,still?0:frame,dt,cut)
+    if(retro){
+      arcade??=arcadeDisplay(display,width,height,stock.meter.light,current.textures[1])
+      stock.meter.render(renderer,dt,cut)
+      arcade.show(renderer,camera,current.textures[1])
+    }else stock.show(renderer,still?0:frame,dt,cut)
     frame++
   }
   function dispose(){
     for(const target of pool.values())target.dispose()
     pool.clear()
     for(const t of [...previous,display])t.dispose()
+    arcade?.dispose()
     contact.dispose();stock.dispose();lens.destroy()
     marks.destroy();rain.dispose()
   }

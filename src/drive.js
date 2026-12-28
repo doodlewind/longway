@@ -45,6 +45,7 @@ export class Drive {
     this.shift=0
     this.residual=0
     this.road=frame(s)
+    this.state.visits?.reset(s)
     this.rate=0
     this.inputsHeld=false
   }
@@ -74,13 +75,20 @@ export class Drive {
     }
     this.inputsHeld=held
     v.time+=dt
+    // Read the actual pedals first. Yielding must not disengage cruise
+    // or hide a throttle blip from a bird sitting on the rack.
+    const limit=v.visits?.advance(v,road,throttle,dt)??Infinity
+    if(limit<2.18){
+      throttle=0
+      if(!v.cruise)brake=max(brake,-limit/5.7)
+    }
     const width=cos(road.yaw),wheels=clamp(v.speed/5)
     const cruiseSpeed=CRUISE/width
     const steeringLock=2.28
     v.steering=relax(v.steering,clamp(steering,-1,1),10,dt)
     v.throttle=relax(v.throttle,clamp(throttle),8,dt)
     const trust=clamp((v.handsFree-IDLE_RETURN)*1.2)
-    const request=v.cruise?clamp((cruiseSpeed-v.speed)*1.17,-2.25,2.18):0
+    const request=v.cruise?min(limit,clamp((cruiseSpeed-v.speed)*1.17,-2.25,2.18)):0
     const braking=max(clamp(brake),clamp(-request*.21-.11))
     v.brake=relax(v.brake,braking,17,dt)
     const power=v.throttle*mix(3.8,1.99,clamp(v.speed/27))
@@ -102,7 +110,9 @@ export class Drive {
     const recovery=((1-cos(outward))/curvature(gripLimit)+
       sin(outward)*(v.speed*.125-wheelbase*.44))/width
     const lead=max(0,recovery,.146*this.lat*toward)
-    const margin=clamp((2.342-v.offset*toward-lead)/.47)
+    const right=v.visits?.right??2.4
+    const boundary=toward>0&&right<2.4?right-.058:2.342
+    const margin=clamp((boundary-v.offset*toward-lead)/.47)
     const verge=clamp((abs(v.offset)-2.29)/.11)*Math.sign(v.offset)
     const need=(rate*margin-verge*.74)*wheels
     // The lane controller asks for a direction of travel. The rack
@@ -129,7 +139,7 @@ export class Drive {
     const previous=this.lat
     const shift=-forward*sin(heading)-lateral*cos(heading)-(then.x-road.x)
     this.lat=shift/dt
-    v.offset=clamp(v.offset+shift,-2.4,2.4)
+    v.offset=clamp(v.offset+shift,-2.4,right)
     const yawRate=(then.yaw-road.yaw)/dt
     this.rate=relax(this.rate,yawRate,8,dt)
     this.road=then

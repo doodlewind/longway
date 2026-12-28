@@ -1,5 +1,6 @@
 import {phosphor} from './phosphor.js'
 import {raster} from './raster.js'
+import {rasterHeight} from './inks.js'
 import {chapter,eras} from './timeline.js'
 
 export function projector(plot,solid){
@@ -38,7 +39,7 @@ export function projector(plot,solid){
     }else{
       if(change){
         const aspect=width/height
-        const h=index<1?height:Math.round((index===1?144:288)*Math.max(1,Math.sqrt(1.28/aspect)))
+        const h=index<1?height:Math.round((index===1?1:2)*rasterHeight(aspect))
         plot.width=Math.round(h*aspect)
         plot.height=h
         draw=index<1?phosphor:raster(plot.width,h,index===1)

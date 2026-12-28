@@ -148,6 +148,7 @@ export class Director {
   // Keep the requested framing while the driver takes the wheel. A
   // forward-facing view is needed until assisted driving resumes.
   active(v,index=this.mode){
+    if(index===0&&v.visits?.look)return 0
     return !v.cruise&&(index===0||index===5)?1:index
   }
   next(v){
@@ -158,7 +159,11 @@ export class Director {
   }
   frame(v,dt,aspect=16/9){
     const r=frame(v.s)
-    const active=this.active(v)
+    // A stopped Cinema camera normally rests in Chase. Keep that rig
+    // until the departing bird has cleared the luggage, including when
+    // the driver turns cruise back on before touching the pedals.
+    const rack=this.mode===0&&v.visits?.look
+    const active=rack?1:this.active(v)
     const [id,shot]=active?[active===this.mode?lenses[active]:'Hands',{...fixed[active]}]:cinema(v,r)
     const cut=this.previous!==id
     this.previous=id
@@ -225,6 +230,34 @@ export class Director {
         shot.back*=1+.245*q
       }
       shot.fov=Math.min(86,(shot.fov||58.5)*(1+.48*q))
+    }
+    if(rack){
+      const bird=v.visits.kea
+      shot.rack=rack
+      if(bird.leaving!==null)shot.lift=smooth(0,.36,bird.age-bird.leaving)
+    }
+    if(v.visits?.flock&&!rack){
+      const d=v.visits.flock.station-v.s
+      const watch=smooth(64,16,d)*smooth(1,9,d)
+      if(active===1||active===4){
+        // See over the cases without cutting away from a crossing.
+        const lift=Math.max(0,3.94-shot.height)*watch
+        shot.height+=lift
+        shot.tilt+=lift/(shot.back+1.18)
+        if(active===1)shot.back+=watch*1.15
+      }else if(!active&&shot.cockpit){
+        shot.fov-=16*watch
+        shot.tilt+=.074*watch
+      }
+    }
+    if(!active&&shot.cockpit&&v.visits?.other){
+      const gap=v.visits.other.gap
+      // Let the lens arrive before the acknowledgement. Stay on the
+      // horizon as the driver passes, then ease back to the instruments.
+      const watch=smooth(109,30,gap)*smooth(-61,5,gap)
+      shot.fov-=watch*40
+      shot.tilt+=watch*.159
+      shot.turn-=watch*(.065+.249*smooth(29,2,gap))
     }
     v.cockpit=!!shot.cockpit
     return {shot,cut,id}

@@ -198,6 +198,7 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
     light.update(r,s,time,jitter,preflight)
     light.cabinFill.value=state.cockpit?(state.open?.28:1):0
     auto.update(state,r)
+    auto.visitors?.update(state)
     // A late worker or a seek can land anywhere in a tile. Keep
     // staging plants until ready, even in the second half. On arrival
     // close to a boundary, do the remaining uploads behind the cover.
@@ -255,6 +256,7 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
     }
   }
   function probing(active){
+    if(auto.visitors)auto.visitors.roadside.visible=!active&&auto.visitors.roadside.children.some(o=>o.visible)
     auto.car.visible=reflection.group.visible=!active
     // The road can reflect this probe, so it must use its uncoated
     // chip seal while the sky and the waterfall are being captured.

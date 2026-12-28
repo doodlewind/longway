@@ -72,7 +72,8 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   pod.add(...dials.pivots);group.add(pod)
 
   dashTop(dashboard,a,bakelite,light)
-  fascia(dashboard,{satin,pad,metal,bakelite,diamond},light)
+  const tuner=fascia(dashboard,{satin,pad,metal,bakelite,diamond},light)
+  group.add(tuner)
   // The passenger-side seam follows the leather around the dash lip.
   for(let i=0;i<62;i++)block(dashboard,thread,.014+i*.0096,.812,-.316,.0058,.00066,.00093,.00032)
   switches(dashboard,a,light,metal,bakelite)
@@ -138,6 +139,8 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
     light.open.value=state.open?1:0
     dials.update(state)
     wheel.rotation.z=state.wheel||0
+    // A sixth click carries the pointer past the printed frequency scale.
+    tuner.position.x=state.station==null?.057:.009+state.station*.0165
     lining.visible=!state.open
     handset.update(state)
     starter.update(state)

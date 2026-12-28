@@ -12,6 +12,10 @@ import {atRest,take} from './intro/take.js'
 import {screening} from './intro/screening.js'
 import {compileView} from './gpu.js'
 import {offerRestart} from './graphics.js'
+import {dashboardTap} from './encounters/dashboard.js'
+import {Visits} from './encounters/visits.js'
+import {cast} from './encounters/cast.js'
+import {foley} from './encounters/foley.js'
 
 export async function game(canvas,params,loading){
   const start=performance.now()
@@ -28,6 +32,7 @@ export async function game(canvas,params,loading){
   if(params.has('debug'))ui.debug()
   function save(){
     try{localStorage.setItem('longway.prefs',JSON.stringify({color:v.color,open:v.open,quality:loading?.quality??app.quality,
+      encounters:v.visits?.enabled??prefs.encounters,
       gain:sound.gain,nature:sound.nature,level:sound.level,muted:sound.ctx?!sound.enabled:prefs.muted}))}catch{}
   }
   window.addEventListener('pagehide',save)
@@ -62,6 +67,7 @@ export async function game(canvas,params,loading){
   loading.onDeviceLost=disconnect
   const rt=app.rt=await realtime(canvas,dims.width,dims.height,loading,quality,stations)
   const {world,profile}=rt
+  const sounds=foley(sound)
   let dirty=true,busy=false,wanted,priorCruise=true
   let stillView=null,renderingStill=null,epoch=0,unseen=0
   async function nextPaint(){
@@ -192,6 +198,7 @@ export async function game(canvas,params,loading){
     unseen=0
     ui.close()
     canvas.classList.add('changing')
+    sounds.stop()
     sound.pause(true)
     controls.clear()
     try{
@@ -225,6 +232,7 @@ export async function game(canvas,params,loading){
   }
   function action(key,ev){
     if(!app.started)return false
+    if(key==='tap'&&v.cockpit&&!busy)key=dashboardTap(world,ev)
     switch(key){
       case 'Space':case 'KeyP':pause();break
       case 'KeyR':
@@ -234,8 +242,17 @@ export async function game(canvas,params,loading){
       case 'KeyC':camera();break
       case 'KeyI':replay().catch(fail);break
       case 'KeyM':sound.toggle();break
-      case 'KeyN':sound.next();break
+      case 'KeyN':case 'tuneBack':sound.next(key==='tuneBack'||ev?.shiftKey?-1:1);break
       case 'KeyJ':sound.musicToggle();break
+      case 'KeyB':
+        if(!busy&&!app.paused&&v.visits.honk(v))sounds.update(v)
+        return true
+      case 'KeyL':
+        if(!busy&&!app.paused)v.visits.flash(v)
+        return true
+      case 'encounters':
+        v.visits.toggle(v.s)
+        sounds.stop();redraw();break
       case 'KeyH':ui.toggleLock();return true
       case 'KeyG':v.open=!v.open;ui.notice(v.open?'Roof open':'Roof closed','roof');redraw();break
       case 'KeyF':
@@ -286,12 +303,14 @@ export async function game(canvas,params,loading){
     dt+=unseen
     unseen=0
     const {shot,cut}=director.frame(v,dt,profile.width/profile.height)
+    v.visits.observe(dt,!ui.active&&(shot.cockpit||shot.forward||shot.back>0))
     const reset=cut||dirty
     const version=epoch
     dirty=false
     const rendering=rt.render(v,shot,dt,reset,false,1,queue.length)
     const done=queue.submit(now)
     sound.update(v,drive.road)
+    sounds.update(v)
     if(!observingMix&&sound.enabled&&sound.ctx){
       observingMix=true
       // Timer coalescing can leave a long gap between worker callbacks.
@@ -375,6 +394,7 @@ export async function game(canvas,params,loading){
     controls.dispose()
     timekeeper()
     ui.cover()
+    sounds.stop()
     repeat=screening({prefs:{muted:!sound.enabled},sound,params,quality:app.quality})
     try{
       await renderingStill
@@ -471,8 +491,18 @@ export async function game(canvas,params,loading){
   ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
   loading.dismiss()
   loading=null
+  v.visits=new Visits(v.s,prefs.encounters!==false,cast(world))
   controls=input(canvas,action,ui.gesture)
-  sound.onSong=title=>ui.notice(title,'radio')
+  v.station=sound.index
+  v.retro=sound.retro
+  if(v.retro)dirty=true
+  sound.onSong=title=>{
+    if(app.paused&&(v.station!==sound.index||v.retro!==sound.retro))dirty=true
+    v.station=sound.index
+    v.retro=sound.retro
+    ui.notice(title,'radio')
+    ui.update()
+  }
   sound.error=e=>{
     console.warn('Sound unavailable',e)
     ui.notice('Audio unavailable')

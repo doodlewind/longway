@@ -83,6 +83,10 @@ https://ambientcg.com/view?id=Rock051
 
 SOUND AND SOFTWARE
 
+The hidden radio cut re-voices this game's own First Light recording
+with two pulse channels, triangle bass and noise. The horn, wings and
+strap effects were generated with Sound and edited for the drive.
+
 Endless Road's original radio recordings, base engine, starter, key and
 camera detents were generated with Sound for this drive. The mixer,
 arcade engine, road, wind and water synthesis run in Web Audio.

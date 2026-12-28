@@ -1,3 +1,4 @@
+import {inks} from './inks.js'
 // Key lines of the three-quarter rear view, on a 104 x 98 pixel grid.
 // Both sprite resolutions and the phosphor plotter use this drawing.
 const rear=[2,72,6,60,12,51,20,46,87,46,96,37,100,34,103,35,104,40,103,62,99,67,93,70,89,80,86,88,81,92,9,92,2,89,0,84]
@@ -75,9 +76,9 @@ export function sprite(eight=false){
   const size=eight?.5:1
   const canvas=bitmap(106*size,98*size),c=canvas.getContext('2d')
   const {rect:r,poly:p}=pen(c,size)
-  const black='#13162d',navy='#272750',steel=eight?'#53638c':'#5c6582',chrome='#b4cce1'
-  const ivory='#fff3cf',white='#fffdf8',light=eight?ivory:'#ffe5bb',shade=eight?'#b4cce1':'#d5c6c0'
-  const tan=eight?'#b24829':'#94302b',red='#f72a39',orange='#ff932e',gold='#ffc34b'
+  const black=inks.night,navy=inks.navy,steel=eight?inks.steel:'#5c6582',chrome=inks.chrome
+  const ivory=inks.ivory,white=inks.white,light=eight?ivory:'#ffe5bb',shade=eight?inks.chrome:'#d5c6c0'
+  const tan=eight?inks.case:'#94302b',red=inks.red,orange=inks.orange,gold=inks.gold
   const leather=eight?black:'#4c2028'
   // Tyres, belly and sunlit passenger flank.
   p(black,[5,82,99,47,105,39,104,69,96,77,92,94,89,98,71,98,68,95,18,95,16,98,7,98,5,94])

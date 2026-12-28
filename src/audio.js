@@ -6,6 +6,9 @@ export const playlist=[
   ['daybreak','First Light'],['drift','Slow Water'],['pass','Above the Pass'],
   ['needles','Through the Pines'],['ebb','Afterglow']
 ]
+// The mechanical dial has one more detent than the automatic changer.
+const overrun=playlist.length
+const record=i=>i===overrun?['1984','First Light · 1984']:playlist[i]
 const fadeTime=5.8
 const preloadTime=20
 const volumes={gain:.72,level:.55,nature:.82}
@@ -126,13 +129,18 @@ export class Sound {
     this.stopped=false
     this.tracks=new Map()
   }
-  get title(){return playlist[this.index][1]}
+  get title(){return record(this.index)[1]}
+  get retro(){return this.index===overrun}
+  get groove(){
+    const elapsed=this.ctx.currentTime-this.live.since
+    return this.retro?mod(elapsed,this.live.duration):clamp(elapsed,0,this.live.duration-.01)
+  }
   async decode(name) {
     return media('sound/'+name+'.mp3',async blob=>this.ctx.decodeAudioData(await blob.arrayBuffer()))
   }
   track(i){
     if(!this.tracks.has(i)){
-      const result=this.decode(playlist[i][0]).catch(e=>{this.tracks.delete(i);throw e})
+      const result=this.decode(record(i)[0]).catch(e=>{this.tracks.delete(i);throw e})
       this.tracks.set(i,result)
     }
     return this.tracks.get(i)
@@ -177,7 +185,7 @@ export class Sound {
     if(on){
       this.version++
       this.pending=undefined
-      if(this.live)this.offset=clamp(this.ctx.currentTime-this.live.since,0,this.live.duration-.01)
+      if(this.live)this.offset=this.groove
       this.stopOld(.18)
     }else if(this.ctx){
       // A muted replay may have opened the shared context for the
@@ -230,6 +238,7 @@ export class Sound {
       this.stopOld(cross)
       const source=c.createBufferSource()
       source.buffer=buffer
+      source.loop=index===overrun
       const channel=fader(c,this.music,0)
       source.connect(channel)
       channel.gain.linearRampToValueAtTime(1,now+cross)
@@ -252,7 +261,10 @@ export class Sound {
   next(step=1){
     if(!this.enabled)this.toggle(true)
     this.radio=true
-    this.play(mod((this.pending??this.index)+step,playlist.length),0,.72)
+    const from=this.pending??this.index
+    const to=step===1&&from===overrun-1?overrun:
+      from===overrun&&step>0?0:mod(from+step,playlist.length)
+    return this.play(to,0,.72)
   }
   musicToggle(){
     if(!this.enabled&&this.radio){this.toggle(true);return}
@@ -263,7 +275,7 @@ export class Sound {
     }else{
       this.version++
       this.pending=undefined
-      if(this.live)this.offset=clamp(this.ctx.currentTime-this.live.since,0,this.live.duration-.01)
+      if(this.live)this.offset=this.groove
       this.stopOld(.22)
     }
   }
@@ -277,7 +289,7 @@ export class Sound {
     this.advanceRadio(at)
   }
   advanceRadio(at=this.ctx?.currentTime){
-    if(!this.enabled||this.stopped)return
+    if(!this.enabled||this.stopped||this.retro)return
     const live=this.live
     if(live&&this.radio&&!this.loading&&!(at<live.retryAt)){
       const remaining=live.duration-(at-live.since)

@@ -210,14 +210,24 @@ function depthBindings(device,renderer) {
     return group
   }
   function bind(geo) {
-    if(geometryCache.has(geo))return geometryCache.get(geo)
+    const cached=geometryCache.get(geo)
+    if(cached){
+      if(cached.strap&&cached.version!==geo.attributes.position.version){
+        const p=geo.attributes.position
+        for(let i=0;i<p.count;i++)cached.strap[5*i+2]=p.getZ(i)
+        device.queue.writeBuffer(cached.base,0,cached.strap)
+        cached.version=p.version
+      }
+      return cached
+    }
     const {position,uv}=geo.attributes
     const vertices=new Float32Array(position.count*5)
     for(let i=0;i<position.count;i++){
       vertices[i*5]=position.getX(i);vertices[i*5+1]=position.getY(i);vertices[i*5+2]=position.getZ(i)
       if(uv){vertices[i*5+3]=uv.getX(i);vertices[i*5+4]=uv.getY(i)}
     }
-    const base=upload(device,vertices,GPUBufferUsage.VERTEX)
+    const strap=geo.userData.strap
+    const base=upload(device,vertices,GPUBufferUsage.VERTEX|(strap?GPUBufferUsage.COPY_DST:0))
     const indices=geo.userData.shadowIndices||geo.index?.array
     const index=indices?upload(device,indices.subarray(0,geo.userData.fullCount),GPUBufferUsage.INDEX):null
     const format=indices?.BYTES_PER_ELEMENT===4?'uint32':'uint16'
@@ -230,6 +240,7 @@ function depthBindings(device,renderer) {
       fingers=upload(device,geo.attributes._hold.data.array,GPUBufferUsage.VERTEX)
     }
     const info={base,index,format,size,arm,fingers}
+    if(strap){info.strap=vertices;info.version=position.version}
     geometryCache.set(geo,info)
     geo.addEventListener('dispose',()=>{base.destroy();index?.destroy();arm?.destroy();fingers?.destroy();geometryCache.delete(geo)})
     return info
@@ -320,6 +331,7 @@ export function sunMaps(renderer,light,quality='film'){
   const sphere=new T.Sphere(),local=new T.Matrix4(),clip=new T.Matrix4()
   const inverse=new T.Matrix4(),bounds=new T.Box3(),tile=new T.Box3()
   const unit=new T.Box3(new T.Vector3(-1,-1,0),new T.Vector3(1,1,1))
+  let visitorShadow=false
   function render(scene,vehicle,force=false,populations,meadow,peaks){
     if(quality!=='film'&&!passengers.has(vehicle.car))vehicle.car.traverse(o=>passengers.add(o))
     const enc=device.createCommandEncoder({label:'Sun / scene'})
@@ -330,7 +342,11 @@ export function sunMaps(renderer,light,quality='film'){
     draws+=horizon.draw(enc,origin,peaks,force)
     for(const [i,l] of levels.entries()){
       const hold=1+light.work*.61
-      if(i>0&&!force&&l.pos.distanceTo(origin)<l.anchor*hold&&
+      // Refresh the 49 m map while the flock or the other car moves,
+      // and once more after it leaves. Never bake a visitor into a
+      // distant map which can remain stationary for seconds.
+      const moving=i===1&&(visitorShadow||vehicle.visitors?.shadow)
+      if(i>0&&!force&&!moving&&l.pos.distanceTo(origin)<l.anchor*hold&&
         l.axis.dot(light.dir.value)>1-.000002*hold*hold)continue
       const proj=l.set(origin,light.dir.value)
       bounds.copy(unit).applyMatrix4(inverse.copy(proj).invert()).expandByScalar(.02)
@@ -397,12 +413,14 @@ export function sunMaps(renderer,light,quality='film'){
       if(i===0)vehicle.car.traverseVisible(draw)
       else for(const group of scene.children){
         if(group===vehicle.car||!group.visible||group.userData.noSun)continue
+        if(group===vehicle.visitors?.roadside&&(i!==1||!vehicle.visitors.shadow))continue
         group.traverseVisible(draw)
       }
       if(i)draws+=populations.draw(pass,ctx)
       if(i)draws+=meadow.shadow(pass,l,i)
       pass.end()
     }
+    visitorShadow=!!vehicle.visitors?.shadow
     device.queue.writeBuffer(transforms,0,data,0,used*16)
     device.queue.submit([enc.finish()])
     return {draws,triangles}
