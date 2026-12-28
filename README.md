@@ -90,6 +90,8 @@ WEBKIT=1 node tools/check-camera.mjs
 node tools/check-scenery.mjs         # moving bonnet frames on all three presets
 WEBKIT=1 STRIDE=1 node tools/check-scenery.mjs
 VIEW=6 OPEN=1 POSITIONS=305,5400,12124 OUT=.cache/drone node tools/check-scenery.mjs
+node tools/check-sun.mjs             # check the solar disc against near and distant terrain
+WEBKIT=1 node tools/check-sun.mjs
 
 # Check the HTTP cache across a full Chrome restart on the deployed build
 URL_BASE=https://endlessroad-alps.vercel.app/ node tools/check-http-cache.mjs
