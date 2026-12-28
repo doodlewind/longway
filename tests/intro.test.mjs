@@ -193,7 +193,8 @@ test('The covered run into the live cut retires one frame at a time and stops on
   assert.equal(cold.length,5)
   assert.deepEqual(cold.at(-1),{s:station,t:modern,scale:1})
   const slow=await run([108,59,33])
-  assert.equal(slow.at(-1).scale,.5)
+  // High's relief floor is two thirds of its primary sample budget.
+  assert.equal(slow.at(-1).scale,2/3)
   assert.equal((await run([],1)).length,1)
 })
 

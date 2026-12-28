@@ -1,8 +1,12 @@
 import {phaseRate} from './route.js'
 import * as T from 'three/webgpu'
-import {wgslFn,uv,texture,positionWorld,cameraPosition,varying,attribute,vec3} from 'three/tsl'
+import {wgslFn,uv,texture,positionWorld,positionLocal,cameraPosition,varying,attribute,vec2,vec3,vec4,referenceAttribute} from 'three/tsl'
 import {air} from './light.js'
 import {rng,TAU} from './route.js'
+
+// The culling kernel and the fragment shader must agree on the last
+// possible leaf. Vary the start per branch so no ring follows the car.
+export const crownFade={start:86,end:154}
 
 const shader=wgslFn(`
 fn copse(tex:vec4f,detail:vec3f,p:vec3f,eye:vec3f,dir:vec3f,sun:vec3f,sky:vec3f,vis:f32,gold:f32)->vec4f{
@@ -10,7 +14,7 @@ fn copse(tex:vec4f,detail:vec3f,p:vec3f,eye:vec3f,dir:vec3f,sun:vec3f,sky:vec3f,
   let shoot=detail.x;
   let rim=pow(saturate(dot(normalize(p-eye),dir)),4.);
   let hue=smoothstep(-.48,.59,.31*sin(${phaseRate(.54)}*p.z+.13*p.x)+.317*cos(.21*p.x-${phaseRate(.069)}*p.z)+.39*detail.y);
-  let twig=step(.217,tex.r);
+  let twig=smoothstep(.163,.27,tex.r);
   let moss=mix(vec3f(.009,.014,.006),vec3f(.073,.083,.021),hue);
   let leaf=mix(moss,vec3f(.121,.151,.068),.397*tex.b);
   let grain=clamp(.067+tex.g*tex.g*2.38,.081,1.25);
@@ -20,9 +24,9 @@ fn copse(tex:vec4f,detail:vec3f,p:vec3f,eye:vec3f,dir:vec3f,sun:vec3f,sky:vec3f,
   let open=(.27+.73*height)*(.49+.61*shoot);
   let scatter=sky*(.278+.10*height)*(.61+.57*shoot);
   let key=sun*vis*(.36+.14*shoot+.15*height+rim*.59);
-  let glint=pow(saturate(tex.g*tex.b*1.78),11.)*pow(shoot,2.)*vis;
+  let glint=smoothstep(.61,1.,tex.g*tex.b*1.66)*shoot*shoot*vis*(.67-.46*smoothstep(8.,46.,d));
   let c=material*open*(scatter+key)+glint*sun*vec3f(.094,.079,.051);
-  let alpha=tex.a*(1.-smoothstep(76.,106.,d));
+  let alpha=tex.a*(1.-smoothstep(${crownFade.start}.+18.*detail.y,${crownFade.end}.,d));
   return vec4f(aerial(c,p,eye,dir,gold),alpha);
 }`,[air])
 
@@ -69,6 +73,20 @@ export function thicketMesh(){
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
   geo.setAttribute('habit',new T.Float32BufferAttribute(state,3))
+  // Collapse the two middle rows onto their adjacent ends. At the
+  // change of index buffer the surviving triangles are identical,
+  // including the leaf pattern and the light along each shoot.
+  const chord=[],finish=[]
+  for(let i=0;i<pos.length/3;i++){
+    const end=i-i%12+i%3+(i%12<6?0:9)
+    for(let k=0;k<3;k++){
+      chord.push(pos[3*end+k]-pos[3*i+k])
+      finish.push(state[3*end+k]-state[3*i+k])
+    }
+    chord.push(uvs[2*end+1]-uvs[2*i+1])
+  }
+  geo.setAttribute('chord',new T.Float32BufferAttribute(chord,4))
+  geo.setAttribute('finish',new T.Float32BufferAttribute(finish,3))
   geo.setIndex(id)
   geo.computeVertexNormals()
   geo.userData.coarse=remote
@@ -82,7 +100,12 @@ export function thicket(a,l){
   delete geo.userData.coarse
   const mat=new T.MeshBasicNodeMaterial({map:a.scrub,fog:false,side:T.DoubleSide,alphaTest:.36})
   const up=vec3(0,1,0)
-  const color=shader(texture(a.scrub,uv()).bias(-.32),varying(attribute('habit','vec3')),l.mapPoint(positionWorld),
+  const pose=referenceAttribute('instanceMatrix','mat4')
+  const slide=attribute('chord','vec4').mul(pose[0].w)
+  mat.positionNode=positionLocal.add(pose.mul(vec4(slide.xyz,0)).xyz)
+  const st=varying(uv().add(vec2(0,slide.w)))
+  const habit=varying(attribute('habit','vec3').add(attribute('finish','vec3').mul(pose[0].w)))
+  const color=shader(texture(a.scrub,st),habit,l.mapPoint(positionWorld),
     l.mapPoint(cameraPosition),l.dir,l.sunColor,l.local(up),l.foliage(positionWorld,up),l.gold)
   mat.colorNode=color.rgb
   mat.opacityNode=color.a

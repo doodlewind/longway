@@ -4,6 +4,8 @@
 import * as T from 'three/webgpu'
 import {countIndirect,gpuAttribute,indirect,makeBuffer} from './gpu.js'
 import {route,TILE} from './route.js'
+import {crownFade} from './scrub.js'
+import {pineReach} from './conifers.js'
 
 const scatter=(lod,trees)=>`
 struct View {
@@ -46,8 +48,9 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   let pine=group.size.y==2u;
   let detail=group.size.y==3u;
   let helper=view.scale.w>0.;
-  if(!sun&&shrub&&depth>select(81.,29.,helper)){return;}
-  if(radius<view.scale.x*depth*select(1.,select(3.14,2.43,helper),detail&&!sun)){return;}
+  let guide=group.size.y==4u&&!helper&&!sun;
+  if(!sun&&shrub&&depth>select(${crownFade.end}.+radius,29.,helper)){return;}
+  if(!guide&&radius<view.scale.x*depth*select(1.,select(1.34,2.43,helper),detail&&!sun)){return;}
   for(var i=0u;i<6u;i++){
     if(dot(centre,view.planes[i]) < -radius){return;}
   }
@@ -70,11 +73,12 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   ${lod?`
   // The crown is broad, but the segment whose curvature changes between
   // levels is just a few percent of that radius. Use projected bough size.
-  let tree=select(select(6.45,8.5,helper),3.78,sun);
-  let limit=max(view.scale.y,-view.scale.w)*tree*max(depth,.01);
+  let tree=select(select(9.58,8.5,helper),3.78,sun);
+  let limit=view.scale.y*tree*max(depth,.01);
+  let branch=view.scale.y*depth*select(2.74,1.89,!helper&&!sun);
   // The two levels agree by this point. Skip the collapsed faces even
   // when the resolution budget has headroom for a more detailed model.
-  if(radius<select(view.scale.y*depth*select(1.,2.74,shrub),limit,pine)){
+  if(radius<select(select(view.scale.y*depth*select(1.,.62,detail&&!sun&&!helper),branch,shrub),limit,pine)){
     let slot=atomicAdd(&small.visible,1u);
     if(sun){reduced[slot]=view.project*m;}
     else{reduced[slot]=m;${trees?'':'shade[slot]=item.tint;'}}
@@ -88,7 +92,24 @@ fn main(@builtin(global_invocation_id) id:vec3u){
     // of bough straightening in an otherwise unused component.
     var crown=m;
     crown[0].w=1.-smoothstep(limit,1.61*limit,radius);
-    pose[j]=crown;`:'pose[j]=m;hue[j]=item.tint;'}
+    pose[j]=crown;`:`
+    var poseOut=m;
+    var tint=item.tint;
+    ${lod?`if(shrub&&!helper&&branch>0.){
+      poseOut[0].w=1.-smoothstep(branch,1.69*branch,radius);
+    }`:`if(guide){
+      // The narrow faces of a marker can pass between every sample
+      // of a jittered frame. Conserve a thin line at display scale,
+      // reducing contrast as it widens. Leave the height and feet fixed.
+      let ratio=-view.scale.w*depth;
+      let width=mix(1.,clamp(ratio,1.,3.8),smoothstep(.75,1.5,ratio));
+      poseOut[0]=m[0]*width;
+      // Fall off in perceived brightness. Dividing raw light by the
+      // full ratio made white paint match the asphalt at about 100 m.
+      tint=vec4f(tint.rgb*inverseSqrt(width),tint.w);
+    }`}
+    pose[j]=poseOut;
+    hue[j]=tint;`}
   }
 }`
 
@@ -121,6 +142,7 @@ function output(renderer,scene,o,capacity,original,sunLayout){
     mesh.removeFromParent()
     // The base shape remains shared. Drop this batch's private streams.
     geometry.attributes={};geometry.index=null
+    renderer._attributes.delete(geometry.indirect)
     geometry.dispose();mesh.dispose()
     if(!mesh.instanceColor)paint.dispose()
   }
@@ -136,7 +158,7 @@ function batch(renderer,scene,o,capacity,views,pipelines,sunLayout,cards){
   if(!original.boundingSphere)original.computeBoundingSphere()
   const {center,radius}=original.boundingSphere
   data.set([center.x,center.y,center.z,radius])
-  const kind=o.name==='scrub'?1:o.name.startsWith('pine')?2:o.name.startsWith('stone')?3:0
+  const kind=o.name==='scrub'?1:o.name.startsWith('pine')?2:o.name.startsWith('stone')?3:o.guide?4:0
   new Uint32Array(data.buffer,20,1)[0]=kind
   if(kind===2)new Uint32Array(data.buffer,24,1)[0]=Number(o.name.slice(4))
   const pipeline=pipelines[kind===2?2:o.proxy?1:0]
@@ -188,13 +210,13 @@ export function populationRange(range,token,values,lakeside){
 // The three squared column lengths give the dimensions independently
 // of tilt and strike. At the farthest road lenses small chips are
 // already below the projected-size test before they reach this range.
-export function bankBlocks(rows){
+export function bankBlocks(rows,minSpan=1.1){
   const dst=new Float32Array(rows.length)
   let n=0
   for(let j=0;j<rows.length;j+=stride){
     for(let axis=j;axis<j+12;axis+=4){
       const x=rows[axis],y=rows[axis+1],z=rows[axis+2]
-      if(x*x+y*y+z*z<1.21)continue
+      if(x*x+y*y+z*z<minSpan*minSpan)continue
       dst.set(rows.subarray(j,j+stride),n)
       n+=stride
       break
@@ -219,9 +241,14 @@ export function populations(renderer,scene,sun,registry,cards){
       if(!groups.has(token))groups.set(token,{members:[],pool:null,shape})
       const range=populationRange(shape.range,token,values,lakeside)
       const bucket=groups.get(token)
-      const bank=lakeside&&shape.range==='woods'&&range==='cape'
-      const remote=bank?{id,key:id+'b',values:bankBlocks(values),bucket}:null
-      records.push({id,values,range:bank?'woods':range,remote,bucket})
+      // Talus and river gravel share batches. Keep large pieces until
+      // their individual projected-size test, without sending every
+      // centimetre of shingle through all the distant camera passes.
+      const stone=token.startsWith('stone')
+      const tier=stone&&lakeside&&shape.range==='woods'?'woods':range
+      const middle=stone&&tier==='detail'?{id,key:id+'m',values:bankBlocks(values,.32),bucket}:null
+      const remote=stone&&tier!=='cape'?{id,key:id+'b',values:bankBlocks(middle?.values||values),bucket}:null
+      records.push({id,values,range:tier,middle,remote,bucket})
     }
     return records
   }
@@ -233,10 +260,14 @@ export function populations(renderer,scene,sun,registry,cards){
       if(!group.visible)continue
       const dist=(id+.5)*TILE-s
       for(let item of items){
-        if(item.range==='detail'&&(dist<=-200||dist>=295))continue
-        if(item.range==='woods'&&(dist<=-460||dist>=850)){
+        if(item.range==='canopy'&&dist>pineReach.ahead+TILE)continue
+        const detail=item.range==='detail'
+        if((detail||item.range==='woods')&&(dist<=-540||dist>=930)){
           if(!item.remote?.values.length)continue
           item=item.remote
+        }else if(detail&&(dist<=-300||dist>=420)){
+          if(!item.middle?.values.length)continue
+          item=item.middle
         }
         item.origin=origin
         item.bucket.members.push(item)
@@ -291,10 +322,10 @@ export function populations(renderer,scene,sun,registry,cards){
       for(const {mesh} of levels)mesh.material=target?.isPlanar?shape.sliced:shape.material
     }
     const scale=1/(Math.max(1,view.projectionMatrix.elements[5])*(reflected?target.height:1080))
-    const pixel=(2+work*(reflected?.315:.485))*scale
-    // Positive for helper cameras. On the main lens, encode the widest
-    // transition so an adaptive resolution change cannot bend any trees.
-    const lens=reflected?1:-21*(2+2*.485)*scale
+    // Adaptive resolution must not redraw an entire bank in one frame.
+    // Only offscreen views change their object budget under pressure.
+    const pixel=(reflected?2+work*.315:2)*scale
+    const lens=reflected?1:-2*1.96/(renderer.domElement.height*view.projectionMatrix.elements[5]*.127)
     cull(enc,0,projection,frustum.planes,pixel*(reflected ? 1.32:.49),pixel*(reflected?34:21),active,lens)
   }
   function light(enc,i,layer,proj){

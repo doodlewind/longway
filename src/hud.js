@@ -20,6 +20,11 @@ const views=lenses.map((lens,i)=>`<button type="button" data-view="${i}">${lens}
 const colours=swatches.map(({name,code,rgb},i)=>`<button type="button" data-colour="${i}" aria-label="${name}, paint code ${code}"><i style="--swatch:#${rgb.toString(16)}">${icon('check')}</i><span>${name}<small>${code}</small></span></button>`).join('')
 const volume=(name,label)=>`<label>${label}<input type="range" id="${name}" min="0" max="100" step="1" aria-label="${label} volume"></label>`
 const options=['low','medium','high'].map(n=>`<button type="button" data-quality="${n}">${n}</button>`).join('')
+const qualityCaption={
+  low:'Lower resolution to save power',
+  medium:'Balanced resolution and shadows',
+  high:'Finer detail, shadows and reflections'
+}
 const gestures=`<div class="gestures">
   <span>${icon('sideways')}Steer</span>
   <span>${icon('up')}Accelerate</span>
@@ -27,12 +32,12 @@ const gestures=`<div class="gestures">
 </div>`
 const touchHelp=`
   <section class="touch-help">
-    <p>Drag on the road</p>
+    <p>Drive in the lower half</p>
     ${gestures}
     <ul>
       <li>${icon('steering')}<span>Scenic Cruise resumes after you lift. For manual driving, tap the wheel before you drag.</span></li>
       <li>${icon('up')}<span>In manual, tap − or + beside the gear. From neutral (N), tap + for first. The driver operates the clutch.</span></li>
-      <li>${icon('camera')}<span>Tap the camera to choose a view.</span></li>
+      <li>${icon('camera')}<span>Drag in the upper half to look around. Lift to centre the view while driving. When paused, tap the same camera view to reset it.</span></li>
       <li>${icon('horn')}<span>Tap the horn or headlight button when it appears. The wheel centre also sounds the horn.</span></li>
       <li>${icon('sound')}<span>Turn all sound on or off.</span></li>
       <li>${icon('radio')}<span>Tap the waves to pause the radio. In Driver view, turn your phone sideways and tap either end of the radio scale to tune.</span></li>
@@ -55,9 +60,9 @@ const template=`
     </nav>
   </header>
   <aside id="touch-hint" hidden>
-    <b>Drag on the road</b>
+    <b>Drag in the lower half</b>
     ${gestures}
-    <small>Tap to show controls <i></i> ${icon('help')} for help</small>
+    <small>Look around in the upper half <i></i> ${icon('help')} for help</small>
   </aside>
   <div id="touch-point" aria-hidden="true"><i></i></div>
   <div id="controls">
@@ -85,7 +90,9 @@ const template=`
     ${railStops}
     <div id="hint" hidden></div>
   </div>
-  <section id="views" class="glass" aria-label="Camera" hidden>${views}</section>
+  <section id="views" class="glass" aria-label="Camera" hidden>${views}
+    <div>${mobile?'Drag in the upper half':'Drag to look around'}<br><span id="centre"></span></div>
+  </section>
   <section class="glass" id="panel" aria-labelledby="panel-title" hidden>
     <div class="title"><h2 id="panel-title">Settings</h2>${button('close','Close','close')}</div>
     <div id="setup">
@@ -106,15 +113,23 @@ const template=`
       <hr>
       <p>Picture quality</p>
       <div class="presets">${options}</div>
+      <div id="quality-caption" aria-live="polite"></div>
       <hr>
       ${button('keys','Driving controls',mobile?'help':'key','<span>Controls</span>'+icon('forward'))}
+      <details id="about">
+        <summary>About Endless Road</summary>
+        <div>Endless Road is a fan-made, non-commercial tribute to nature and classic Porsches.</div>
+        <div>This project has no affiliation, sponsorship, or business relationship with Porsche AG.</div>
+      </details>
     </div>
     <div id="help" hidden>
       ${mobile?touchHelp:shortcutText+`
       <p>Five-speed manual</p>
       <div class="copy">Shift to take control. Select first with E or 1. Press 0 for neutral (N). The driver works the clutch unless you hold X. Press R to return to cruise.</div>
-      <p>Drag to drive</p>
-      <div class="copy">Drag sideways to steer, up to accelerate and down to brake. Release to let Scenic Cruise take the wheel.</div>`}
+      <p>Look around</p>
+      <div class="copy">Drag to orbit the car or turn your head. Release to centre the view. Pause to hold a view and press Esc to reset it.</div>
+      <p>Drive with the mouse</p>
+      <div class="copy">Hold Shift and drag sideways to steer, up to accelerate and down to brake. Release to let Scenic Cruise take the wheel.</div>`}
       <button type="button" id="back">${mobile?'Open settings':'Back to settings'}</button>
       <footer>
         <a href="./CREDITS.txt" target="_blank" rel="noopener">Credits</a>
@@ -200,11 +215,12 @@ export function hud(app){
   }
   let taught=false,hintTimer,arrival,steering=false,needsFirst=false
   function dismissHint(){
-    if(hint.hidden)return
+    if(hint.hidden||hint.hasAttribute('aria-hidden'))return
     clearTimeout(hintTimer)
     hint.classList.remove('show')
     hint.setAttribute('aria-hidden','true')
     hintTimer=setTimeout(()=>{hint.hidden=true},420)
+    autoHide()
   }
   function teach(){
     if(!mobile||taught||locked||app.paused)return
@@ -340,6 +356,7 @@ export function hud(app){
     e.higher.disabled=app.paused||v.shift<1||v.gear===5
     const view=director.active(v)
     lens.textContent=lenses[view]
+    e.centre.textContent=app.paused?(mobile?'Reselect to centre':'Esc to centre'):'Release to centre'
     e.top.setAttribute('aria-checked',v.open)
     e.visitors.setAttribute('aria-checked',v.visits?.enabled!==false)
     select('[data-colour]','colour',v.color)
@@ -350,6 +367,7 @@ export function hud(app){
       tag.textContent=tag.hidden?'':i===director.mode?'Next cruise':'Cruise'
     }
     select('[data-quality]','quality',app.quality)
+    e['quality-caption'].textContent=qualityCaption[app.quality]
     glyph(e.sound,sound.enabled?'sound':'mute',(sound.enabled?'Mute':'Sound on')+' (M)')
     e.now.hidden=!sound.enabled
     get('#song span').textContent=sound.title
@@ -412,6 +430,7 @@ export function hud(app){
     drive.state.color=+b.dataset.colour
     app.redraw()
   }
+  e.about.ontoggle=()=>{if(e.about.open)e.about.scrollIntoView({block:'nearest'})}
   for(const b of bar.querySelectorAll('[data-quality]'))b.onclick=()=>app.preset(b.dataset.quality)
   const levels=['gain','level','nature']
   e.shake.oninput=()=>{
@@ -459,7 +478,7 @@ export function hud(app){
       p.draws+' draws   bake '+p.paving.toFixed(2)+' ms'
     ].join('\n')
   }
-  return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,gesture,
+  return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,gesture,dismissHint,
     cover(){
       clearTimeout(arrival)
       arrival=null

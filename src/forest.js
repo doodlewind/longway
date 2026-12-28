@@ -1,4 +1,16 @@
 import {TILE,LENGTH,mod,noise,route,rng,section,smooth,band,graniteCut,graniteFoot} from './route.js'
+import {timberline} from './clearance.js'
+
+// Keep the same random sequence and root positions in the valleys. Thin
+// each population before its own outer limit, with stunted trees above.
+export function pineCard(cards,r,base,point,w,h,kind,seed,hue,reach,burial){
+  const offset=Math.abs(point.x-r.x)
+  const cover=timberline(point.x,r.s,offset,point.y-r.h,reach)
+  if(seed*7.31%1>=cover)return
+  const scale=.53+.47*cover
+  w*=scale;h*=scale
+  cards.push(point.x,point.y-h*burial,base-r.s,w,h,kind,seed,hue)
+}
 
 // An open understory in dry gaps, dark fallen needles under closed crowns.
 // The same cover runs across the shoulders independent of tile ownership.
@@ -83,7 +95,7 @@ export function woodland(id,base,marks){
 
 // Follow the eroded banks up into the cirque. The roots are measured
 // on rendered triangles even beyond the highest-detail terrain band.
-export function riverside(id,base,contact,conifers,shrubs,scrub,marks,plant){
+export function riverside(id,base,contact,conifers,shrubs,scrub,plant){
   const start=TILE*id
   const mid=route(start+.5*TILE)
   if(mid.d<16660||mid.d>18490)return
@@ -115,7 +127,7 @@ export function riverside(id,base,contact,conifers,shrubs,scrub,marks,plant){
     const angle=roll()
     const kind=roll()<.21?4:roll()<.58?5:7
     if(a<57&&roll()<.7)plant(ground.x,ground.y-.038*h,s,off,h,angle,roll(),h*.21,.93)
-    else conifers.push(ground.x,ground.y-h*.079,base-s,h*(.393+.208*roll()),h,kind,angle,growth)
+    else pineCard(conifers,r,base,ground,h*(.393+.208*roll()),h,kind,angle,growth,688,.079)
   }
   if(!mid.crossing?.gorge)return
   // Small shrubs take root in the cracks and wet seams where pines
@@ -138,7 +150,6 @@ export function riverside(id,base,contact,conifers,shrubs,scrub,marks,plant){
     const root=p.y-h*(.233+.136*cliff)
     if(a<86){
       scrub.push(p.x,root,base-s,h,w*.71,seed*6.283)
-      if(a<35)marks.push(off,s-start,h*w*.459,.831)
     }
     shrubs.push(p.x,root,base-s,h*w,h,6,seed,patch)
   }
@@ -244,7 +255,7 @@ export function oldGrowth(id,base,contact,plant,conifers){
       plant(point.x,point.y-.011*h,s,off,h,seed,type,Math.min(3.5,h*.101),.97)
     }else{
       const kind=variation<.117?4:variation>.576?5:7
-      conifers.push(point.x,point.y-.053*h,base-s,h*(.372+.197*draw()),h,kind,seed,stand)
+      pineCard(conifers,r,base,point,h*(.372+.197*draw()),h,kind,seed,stand,179,.053)
     }
   }
 }
@@ -342,7 +353,6 @@ export function forestFloor(id,base,contact,marks,scrub,shrubs){
         const seed=roll()
         scrub.push(pt.x,pt.y-.279*h,base-t,h,w,seed*6.283)
         shrubs.push(pt.x,pt.y-.25*h,base-t,h*w*1.36,h*1.013,6,seed,patch)
-        marks.push(off,t-start,.57*w*h,.826)
         continue
       }
       const h=i===0?b:.186+b*.42*roll()**2.31
@@ -412,7 +422,6 @@ function graniteBlocks(start,base,contact,blocks,marks,scrub,shrubs){
       const seed=shoot(),w=.951+shoot()*.652,x=root.x-.209*crown
       scrub.push(x,root.y-.17*crown,base-t,crown,w,seed*6.283)
       shrubs.push(x,root.y-.19*crown,base-t,crown*w*1.43,crown,6,seed,moisture)
-      marks.push(off,t-start,crown*.627,.884)
     }
   }
   // Station, signed offset, shape, dimensions, yaw, pitch, burial, tint.

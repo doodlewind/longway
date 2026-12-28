@@ -33,35 +33,36 @@ fn main(@builtin(global_invocation_id) id:vec3u){
   if(delta>select(select(limit,98.,meadow),358.,crown)){return;}
   let span=max(seed.site.w,seed.extra.x);
   if(delta*view.range.z>span){return;}
-  let radius=(seed.site.w*select(1.,1.352,crown)+seed.extra.x)*.56+.12;
+  let radius=(seed.site.w+seed.extra.x)*.62+.12;
   let centre=vec4f(seed.site.xyz+vec3f(0.,seed.extra.x*.5,0.),1.);
   for(var k=0u;k<6u;k++){
     if(dot(centre,view.planes[k]) < -radius){return;}
   }
   let c=atomicAdd(&cards.instanceCount,1u);
-  // Preserve the wispy skirt that would otherwise disappear in
-  // the last mip levels of a tussock. Use the rooted width for
-  // the close strands, where separate stems are still visible.
-  var site=seed.site;
-  if(crown){
-    site.w*=1.+smoothstep(52.,155.,delta)*(.060+.287*fract(seed.extra.z*3.137));
-  }
-  places[c]=site;
-  species[c]=seed.extra;
+  places[c]=seed.site;
+  // Mirrors and the moving probe only draw the closest woody forks.
+  // Keep the paired silhouettes intact in those cameras.
+  var form=seed.extra;
+  if(view.range.z>0.&&form.y==6.&&form.w<0.){form.w=-1.-form.w;}
+  species[c]=form;
   let blend=view.range.w;
   if(meadow&&delta<blend&&view.range.y>0.){
     let i=atomicAdd(&draws.instanceCount,1u);
     stems[i]=seed.site;
-    varieties[i]=seed.extra*vec4f(1.-smoothstep(blend-15.,blend,delta),1.,1.,1.);
+    // The atlas index is integral. Store the thin-stem transition in
+    // its fraction, leaving height and the bend of each blade intact.
+    form.y+=.25*smoothstep(blend-15.,blend,delta);
+    varieties[i]=form;
   }
 }`
 
 const sway=wgslFn(`
-fn spray(p:vec3f,site:vec4f,f:vec4f,st:vec2f,time:f32,phase:vec4f)->vec3f{
+fn spray(p:vec3f,edge:vec2f,site:vec4f,f:vec4f,st:vec2f,time:f32,phase:vec4f)->vec3f{
   let a=f.z*27.132;
   let bend=st.y*st.y;
   let width=site.w*(.564+.476*fract(f.z*14.14));
-  let xz=vec2f(cos(a)*p.x+sin(a)*p.z,cos(a)*p.z-sin(a)*p.x)*width;
+  let blade=p.xz-edge*(4.*fract(f.y));
+  let xz=vec2f(cos(a)*blade.x+sin(a)*blade.y,cos(a)*blade.y-sin(a)*blade.x)*width;
   let wind=.028+.069*sin(dot(site.xz,vec2f(.391,.71))+phase.x+time*2.7)+.077*sin(dot(site.xz,vec2f(.72,.2))+phase.y-time*1.375);
   let bow=wind*bend*f.x;
   let age=fract(f.z*15.83+st.x*.725);
@@ -97,7 +98,7 @@ fn ochre(p:vec3f,eye:vec3f,f:vec4f,st:vec2f,sun:vec3f,color:vec3f,shadow:f32,sky
 // Thirty-one distinct bowed seed stems form one tuft. The tips taper to a
 // point and the planes are independently rotated around a common root.
 function plant(){
-  const pos=[],tex=[],idx=[]
+  const pos=[],tex=[],idx=[],edges=[]
   const random=rng(33143)
   for(let j=0;j<31;j++){
     const a=random()*Math.PI*2,phase=random()*Math.PI*2
@@ -111,6 +112,7 @@ function plant(){
       const spread=start+t*t*len+t*.073
       for(const side of i===3?[0]:[-1,1]){
         const w=width*side*(1-t*.48)
+        edges.push(w*Math.cos(phase),w*Math.sin(phase))
         pos.push(spread*Math.cos(a)+w*Math.cos(phase),h,spread*Math.sin(a)+w*Math.sin(phase))
         tex.push(leaf,t)
       }
@@ -123,6 +125,7 @@ function plant(){
   }
   const geo=new T.InstancedBufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('edge',new T.Float32BufferAttribute(edges,2))
   geo.setAttribute('uv',new T.Float32BufferAttribute(tex,2))
   geo.setIndex(idx)
   return geo
@@ -160,7 +163,7 @@ export function grass(renderer,scene,l,a){
     gpuAttribute(renderer,spec),...atlas])
   const mat=new T.MeshBasicNodeMaterial({side:T.DoubleSide, fog:false})
   const root=attribute('site','vec4'),form=attribute('form','vec4')
-  mat.positionNode=sway(positionLocal,root,form,uv(),l.t,l.reeds)
+  mat.positionNode=sway(positionLocal,attribute('edge','vec2'),root,form,uv(),l.t,l.reeds)
   const shadow=l.foliage(positionWorld,vec3(0,1,0))
   mat.colorNode=bladeColor(positionWorld,cameraPosition,varying(form),uv(),l.dir,l.sunColor,shadow,l.local(vec3(0,1,0)))
   const strands=new T.Mesh(geo,mat)
@@ -192,7 +195,7 @@ export function grass(renderer,scene,l,a){
     frame[27]=size;frame[28]=meadow;frame[29]=+strands.visible
     const helper=target?.isCubeRenderTarget||target?.isPlanar
     frame[30]=helper?(2.22+.63*l.work)/(target.height*camera.projectionMatrix.elements[5]):0
-    frame[31]=39.-5.*l.detail
+    frame[31]=36
     device.queue.writeBuffer(view,0,frame)
     run(encoder,Math.ceil(size/128))
   }

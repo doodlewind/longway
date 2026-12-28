@@ -7,7 +7,6 @@ import {audioClock} from './audio-clock.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime,dimensions} from './realtime.js'
-import {mobile} from './picture.js'
 import {atRest,take} from './intro/take.js'
 import {screening} from './intro/screening.js'
 import {compileView} from './gpu.js'
@@ -43,7 +42,7 @@ export async function game(canvas,params,loading){
   const dims=dimensions(quality)
   const adaptive=new Adaptive(dims.scale)
   const locations=[
-    [24286,opening],[17712,opening],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true}]]
+    [24286,opening],[17712,opening,true],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true},true]]
   const stations=[...locations.map(([s])=>s),v.s]
   let controls,ticker,timer,resizeTimer,stopped=false,repeat
   function halt(){
@@ -119,7 +118,6 @@ export async function game(canvas,params,loading){
     redraw()
   }
   function queuePicture(){
-    if(!mobile)return adjust()
     // Coalesce taps and resizes. Stop submitting frames until all work
     // using the old history, shadows, cloud chart and probe has retired.
     pendingPicture=true
@@ -135,7 +133,6 @@ export async function game(canvas,params,loading){
     if(stopped||!valid(q)||q===app.quality)return
     trial.begin(q)
     app.quality=q
-    if(!mobile)world.preset(q)
     queuePicture()
   }
   function redraw(){
@@ -273,13 +270,19 @@ export async function game(canvas,params,loading){
         else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>ui.notice('Full screen unavailable'))
         else ui.notice('Full screen unavailable')
         break
-      case 'Escape':ui.close();break
+      case 'Escape':
+        if(ui.active)ui.close()
+        else{director.look.reset();dirty=true}
+        break
       case 'Slash':ui.help();break
       case 'Backquote':ui.debug();break
       case 'BracketLeft':previousNext(-1);break
       case 'BracketRight':previousNext(1);break
       case 'driving':if(app.paused)pause(false);break
-      case 'grab':break
+      case 'look':
+        if(app.paused)dirty=true
+        ui.dismissHint()
+        return true
       default:return false
     }
     ui.wake();ui.update()
@@ -317,11 +320,11 @@ export async function game(canvas,params,loading){
     dt+=unseen
     unseen=0
     const {shot,cut}=director.frame(v,dt,profile.width/profile.height)
-    v.visits.observe(dt,!ui.active&&(shot.cockpit||shot.forward||shot.back>0))
     const reset=cut||dirty
     const version=epoch
     dirty=false
     const rendering=rt.render(v,shot,dt,reset,false,1,queue.length)
+    if(v.visits.other)v.visits.observe(dt,!ui.active&&world.auto.visitors.inView(world.camera))
     const done=queue.submit(now)
     sound.update(v,drive.road)
     sounds.update(v)
@@ -427,7 +430,7 @@ export async function game(canvas,params,loading){
         await replayScene.finish(false)
       }
       if(stopped)return
-      controls=input(canvas,action,ui.gesture)
+      controls=input(canvas,action,ui.gesture,director.look)
       cadence.reset()
       unseen=0
       app.started=true
@@ -461,11 +464,11 @@ export async function game(canvas,params,loading){
   const onError=event=>fail(new Error(event.error.message))
   device.addEventListener('uncapturederror',onError)
   try{
-    for(const [i,[s,shot]] of locations.entries()){
+    for(const [i,[s,shot,open=false]] of locations.entries()){
       await nextPaint()
       if(startupError)throw startupError
       if(!i||pictureChanged())applyPicture()
-      await rt.preflight(initial(s),shot,loading.view(i,s,shot))
+      await rt.preflight({...initial(s),open},shot,loading.view(i,s,shot))
     }
     await loading.stage('opening')
     await rt.stream(v.s,false,loading.opening)
@@ -506,7 +509,7 @@ export async function game(canvas,params,loading){
   loading.dismiss()
   loading=null
   v.visits=new Visits(v.s,prefs.encounters!==false,cast(world))
-  controls=input(canvas,action,ui.gesture)
+  controls=input(canvas,action,ui.gesture,director.look)
   function tune(){
     v.station=sound.index
     v.retro=sound.retro

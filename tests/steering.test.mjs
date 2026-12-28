@@ -78,7 +78,7 @@ test('A chapter change preserves explicit manual control and its drivetrain',()=
   assert.equal(v.speed,speed)
   assert.equal(v.rpm,rpm)
   assert.equal(drive.gear,gear)
-  assert.equal(v.offset,-LANE)
+  assert.equal(v.offset,LANE)
   assert.equal(v.wheel,0)
   assert.ok(v.open&&v.color===1)
   drive.pilot(true)

@@ -22,14 +22,15 @@ test('Physics is independent of presentation cadence',()=>{
 test('Hands-on overrides and releases back into scenic cruise',()=>{
   const car=new Drive()
   const v=car.state
-  seconds(car,1.5,{steering:1,throttle:1})
+  assert.equal(v.offset,LANE)
+  seconds(car,1.5,{steering:-1,throttle:1})
   assert.equal(v.cruise,false)
-  assert.ok(v.offset>.75&&v.speed>20&&v.speed<22)
+  assert.ok(v.offset<-.75&&v.speed>20&&v.speed<22)
   seconds(car,IDLE_RETURN-.25)
   assert.equal(v.cruise,false)
   seconds(car,7)
   assert.equal(v.cruise,true)
-  assert.ok(Math.abs(v.offset+LANE)<.135)
+  assert.ok(Math.abs(v.offset-LANE)<.135)
   assert.ok(Math.abs(v.speed-18)<.06)
   car.pilot(false)
   seconds(car,6,{steering:-1,brake:1})
@@ -46,7 +47,7 @@ test('The first 30 minutes, repeat joins and all five chapters',()=>{
   const director=new Director(),seen=new Set()
   for(let i=0;i<24*1840;i++){
     car.tick(1/24)
-    assert.ok(v.offset>-1.9&&v.offset<-1.3)
+    assert.ok(v.offset>1.3&&v.offset<1.9)
     assert.ok(v.speed>15&&v.speed<25)
     assert.ok(Math.abs(v.bob)<.022&&Math.abs(v.nod)<.06&&Math.abs(v.roll)<.035)
     if(i%6===0){

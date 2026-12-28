@@ -11,9 +11,11 @@ import {create as kea} from '../src/encounters/kea.js'
 import {create as flock} from '../src/encounters/flock.js'
 import {openTarga} from '../src/encounters/traveller.js'
 import {foley} from '../src/encounters/foley.js'
-import {strap,ties} from '../src/luggage.js'
-import {Group,BufferGeometry,Float32BufferAttribute,Mesh,PerspectiveCamera,Vector3} from 'three/webgpu'
+import {deckCarrier} from '../src/deck.js'
+import {Group,MeshStandardMaterial,PerspectiveCamera,Vector3} from 'three/webgpu'
 import {vec3} from 'three/tsl'
+
+const carrier=()=>deckCarrier({rail:new MeshStandardMaterial(),brass:new MeshStandardMaterial()})
 
 function setup(s=6340,enabled=true,ready){
   const drive=new Drive(s)
@@ -60,7 +62,7 @@ test('The road has one quiet crossing and one greeting site per lap, away from t
     for(const s of [crossing,meeting]){
       const r=frame(s)
       assert.ok(!r.bridge&&!r.lamps)
-      const view=new Director().frame({s,offset:-LANE,speed:18,steer:0,cruise:true,nod:0},0).shot
+      const view=new Director().frame({s,offset:LANE,speed:18,steer:0,cruise:true,nod:0},0).shot
       assert.ok(view.cockpit||view.forward||view.back>0)
     }
     crossings.add(crossing-i*LENGTH)
@@ -133,7 +135,7 @@ test('An open-roof stop gets a visitor at 20 s. A blip alone sends it away, and 
 
 test('Cinema stays on the first wingbeat, then eases back to Chase on a wide or tall display',()=>{
   const body=new Group()
-  const bird=kea({auto:{bags:new Group()},light:{indirect:()=>vec3(1),dir:vec3(0,1,0)}})
+  const bird=kea({auto:{deck:carrier()},light:{indirect:()=>vec3(1),dir:vec3(0,1,0)}})
   body.add(bird.group)
   for(const aspect of [16/9,390/844]){
     const {v,tick,visits}=park(setup())
@@ -210,37 +212,37 @@ test('Takeoff cancels a landing or strap cue without cutting the horn off',async
   }
 })
 
-test('The bill tracks both tugs in the moving luggage frame. Release restores the strap, stitches and normals exactly',()=>{
-  const bags=new Group(),geometry=new BufferGeometry()
-  const x=ties[1],line=strap(x,1).line
-  const ys=[1.515,1.531,1.567,1.627,1.653]
-  const positions=ys.flatMap(y=>[x,y,line(y)])
-  positions.push(-x,1.567,line(1.567))
-  const p=new Float32BufferAttribute(positions,3)
-  const n=new Float32BufferAttribute(Array.from({length:6},()=>[0,.6,.8]).flat(),3)
-  geometry.setAttribute('position',p)
-  geometry.setAttribute('normal',n)
-  geometry.userData.strap=true
-  bags.add(new Mesh(geometry))
+test('The bill tugs the visible cream case belt and restores every strap and normal exactly',()=>{
+  const deck=carrier()
+  const {x,y,z}=deck.userData.grip
+  const {position:p,normal:n}=deck.children.find(o=>o.geometry?.userData.strap).geometry.attributes
+  const grip=Array.from({length:p.count},(_,i)=>i).find(i=>
+    Math.abs(p.getX(i)-x-.018)<1e-6&&Math.abs(p.getY(i)-y)<1e-6&&Math.abs(p.getZ(i)-z)<1e-6)
+  assert.notEqual(grip,undefined)
   const before=p.array.slice(),normals=n.array.slice()
-  const bird=kea({auto:{bags},light:{indirect:()=>vec3(1),dir:vec3(0,1,0)}})
+  const bird=kea({auto:{deck},light:{indirect:()=>vec3(1),dir:vec3(0,1,0)}})
   const head=bird.group.getObjectByName('Kea head')
   checkSurfaces(bird.group)
   const {v,visits,tick}=park(setup())
   v.open=true
   tick(touchdown,braking)
   for(const [i,t,amount] of [[0,1.67,.68],[1,3.15,1]]){
-    bags.rotation.x=.001*(i?1:-1)
-    bags.position.y=.001
     tick(arrival+t-visits.kea.age,braking)
     assert.equal(visits.kea.tug,i)
     bird.pose(Object.freeze({...visits.kea}))
     const tip=head.localToWorld(new Vector3(-.093,-.044,0))
-    const bite=new Vector3(x+.014,1.567,p.getZ(2)+.0015).applyMatrix4(bags.matrix)
+    const bite=new Vector3(x+.014,y,p.getZ(grip)+.0015).applyMatrix4(deck.matrix)
     assert.ok(tip.distanceTo(bite)<1e-6)
-    assert.ok(Math.abs(p.getZ(2)-before[8]-.022*amount)<1e-6)
-    assert.equal(p.getZ(4),before[14])
-    assert.equal(p.getZ(5),before[17])
+    assert.ok(Math.abs(p.getZ(grip)-before[3*grip+2]-.022*amount)<1e-6)
+    const rail=new Vector3(...deck.userData.rail).applyMatrix4(deck.matrix)
+    assert.ok(rail.y>.78-.01&&rail.z>1.95)
+    rail.y+=.0095
+    assert.ok(bird.group.position.distanceTo(rail)<1e-6)
+    for(let j=0;j<p.count;j++){
+      // The opposite belt, top, buckle and bottom return stay put.
+      if(p.getX(j)<.19||p.getY(j)>.13||p.getY(j)<.01||p.getZ(j)<.18)
+        assert.equal(p.getZ(j),before[3*j+2])
+    }
     assert.notDeepEqual(n.array,normals)
     bird.rest()
     assert.deepEqual(p.array,before)
@@ -339,8 +341,8 @@ test('The oncoming Targa leaves the roof and the waving arm clear of glass',()=>
   let opposite=0,opening=0
   for(const i of g.index.array){
     if(p.getZ(i)<.13||p.getZ(i)>.48||p.getY(i)<.87||p.getY(i)>1.116)continue
-    if(p.getX(i)>.6)opening++
-    if(p.getX(i)<-.6)opposite++
+    if(p.getX(i)<-.6)opening++
+    if(p.getX(i)>.6)opposite++
   }
   assert.ok(opposite>0)
   assert.equal(opening,0)
@@ -370,7 +372,7 @@ test('A greeting gets a double dip and a wave at close range, even after a very 
     assert.ok(waved&&flashed)
     assert.equal(visits.missed,-Infinity)
     assert.equal(visits.other,null)
-    assert.equal(visits.right,2.4)
+    assert.equal(visits.left,-2.4)
   }
 })
 
@@ -401,17 +403,17 @@ test('The approaching 911 leaves both mirrors room on traverses even when steeri
     v.speed=27.75
     let nearest=Infinity
     for(let i=0;i<11/STEP;i++){
-      drive.step(visits.other?{steering:1,throttle:1}:{})
+      drive.step(visits.other?{steering:-1,throttle:1}:{})
       const other=visits.other
       if(!other)continue
       const r=frame(v.s),angle=r.yaw+v.steer
       const dx=frame(other.s).x+other.offset-r.x-v.offset
       const side=dx*cos(angle)+other.gap*sin(angle)
       const gap=dx*sin(angle)-other.gap*cos(angle)
-      if(abs(gap)<1.25)nearest=min(nearest,side-1.9)
+      if(abs(gap)<1.25)nearest=min(nearest,-side-1.9)
     }
     assert.ok(Number.isFinite(nearest)&&nearest>.26,'clearance '+nearest)
-    assert.equal(visits.right,2.4)
+    assert.equal(visits.left,-2.4)
   }
 })
 

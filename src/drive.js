@@ -13,7 +13,7 @@ export function initial(s=0) {
   const road=frame(s)
   const speed=CRUISE/cos(road.yaw)
   return {s,travel:s,time:s/CRUISE,speed,...drivetrain(speed),
-    offset:-LANE,steer:0,steering:0,wheel:0,brake:0,throttle:0,
+    offset:LANE,steer:0,steering:0,wheel:0,brake:0,throttle:0,
     roll:0,bob:0,nod:0,accel:0,cruise:true,assistance:true,handsFree:IDLE_RETURN,
     open:false,color:0,cockpit:false}
 }
@@ -108,7 +108,7 @@ export class Drive {
 
     // Low-speed bicycle response. Blend to a bounded lateral velocity above
     // walking pace. The verge gently pushes back before a tyre leaves the road.
-    const lane=-LANE+.059*sin(v.s*.0137)+.046*cos(v.s*.0263)
+    const lane=LANE+.059*sin(v.s*.0137)+.046*cos(v.s*.0263)
     const rate=v.cruise?clamp((lane-v.offset)*1.14,-1.53,1.53)*mix(.55,1,trust):v.steering*steeringLock
     // At crawling speed it can take several metres of forward travel
     // to straighten up. Reserve the transverse distance of that arc,
@@ -118,8 +118,8 @@ export class Drive {
     const recovery=((1-cos(outward))/curvature(gripLimit)+
       sin(outward)*(v.speed*.125-wheelbase*.44))/width
     const lead=max(0,recovery,.146*this.lat*toward)
-    const right=v.visits?.right??2.4
-    const boundary=toward>0&&right<2.4?right-.058:2.342
+    const left=v.visits?.left??-2.4
+    const boundary=toward<0&&left>-2.4?-left-.058:2.342
     const margin=clamp((boundary-v.offset*toward-lead)/.47)
     const verge=clamp((abs(v.offset)-2.29)/.11)*Math.sign(v.offset)
     const need=(rate*margin-verge*.74)*wheels
@@ -147,7 +147,7 @@ export class Drive {
     const previous=this.lat
     const shift=-forward*sin(heading)-lateral*cos(heading)-(then.x-road.x)
     this.lat=shift/dt
-    v.offset=clamp(v.offset+shift,-2.4,right)
+    v.offset=clamp(v.offset+shift,left,2.4)
     const yawRate=(then.yaw-road.yaw)/dt
     this.rate=relax(this.rate,yawRate,8,dt)
     this.road=then

@@ -232,6 +232,26 @@ export function section(r,off){
     talus=smooth(.14,.63,rock)*smooth(19,10.,a)*Math.max(0,debris)
   }
   let land=shoulder+variation+stone+knoll+ridge+moraine+swale+shelf+talus
+  // The grade above the cutting used to inherit one horizon from the
+  // road cross section. Break it into spurs and hollows across the hill.
+  // Work on the high ground before the river and estuary cut their beds.
+  if(off>36&&off<734&&(r.coast||r.wood)){
+    const exposed=Math.max(r.coast,r.wood*.81)*smooth(36,108,off)*smooth(734,428,off)*smooth(6,37,land)
+    const dip=x+.27*s+36*folded
+    const spur=noise(.0091*dip,.0043*s-.0016*x)
+    const gully=noise(.0183*x-.0036*s,.0078*s+.27*spur)
+    const hollow=smooth(.189,.018,abs(spur-.45))
+    land+=exposed*(25*(spur-.51)+15*(gully-.49)+8*(n1-.47)-15*hollow)
+  }
+  // Seen from above, the outer columns can form a second, level
+  // skyline. Use broad folds here where columns are 100–290 m apart.
+  if(off>370&&off<1480&&r.coast){
+    const inland=r.coast*band(370,578,950,1480,off)*smooth(9,47,land)
+    const range=noise(.0027*x+.0007*s,.0038*s-.0009*x)
+    const saddle=noise(.0017*x-.0021*s,.0054*s+.0019*x)
+    const spur=noise(.0037*x+.0015*s+.4*range+9,.0075*s-.0015*x+.61*saddle)
+    land+=inland*(56*(range-.47)+39*(saddle-.52)+48*(spur-.52))
+  }
   // Walls of the hanging valleys. Radial drainage flares into aprons
   // near the foot of the slope and exposes bedrock above them. Keep
   // the smallest gullies on the more closely sampled part of the grid.

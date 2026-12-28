@@ -1,29 +1,25 @@
 import {Vector3} from 'three/webgpu'
 import {band,smooth,TAU,clamp,mix,mod} from '../route.js'
-import {strap,ties} from '../luggage.js'
 import {Shape,group,tint} from './shape.js'
 import {plumage,wing,fan,mantle} from './plumage.js'
 import {arrival,pullCycle,pulls} from './visits.js'
 
-const strapX=ties[1]
-const {line}=strap(strapX,1)
-const biteHeight=1.567
-const biteDepth=line(biteHeight)
 const draw=.022
 
-// The scan and the buckle stay fixed. Deform only the free span, including
-// the rolled edges, welt, holes and thread. Record rest positions once to
-// release it exactly even after many tugs or an interrupted camera shot.
-export function leather(bags){
+// The shell, buckle and other belts stay fixed. Record rest positions
+// once so even an interrupted tug restores the leather exactly.
+export function leather(deck){
+  const {x:strapX,y:biteHeight,z:biteDepth,slope}=deck.userData.grip
+  const line=y=>biteDepth+(biteHeight-y)*slope
+  const w=h=>draw*band(.01,biteHeight,biteHeight+.006,.126,h)
   const patches=[]
-  bags.traverse(m=>{
+  deck.traverse(m=>{
     if(!m.geometry?.userData.strap)return
     const {position:p,normal:n}=m.geometry.attributes
     const points=[]
     for(let i=0;i<p.count;i++){
       const y=p.getY(i),z=p.getZ(i)
-      if(Math.abs(p.getX(i)-strapX)>.021||Math.abs(z-line(y))>.011||y<1.514||y>1.646)continue
-      const w=h=>draw*band(1.514,biteHeight,biteHeight+.006,1.646,h)
+      if(Math.abs(p.getX(i)-strapX)>.021||Math.abs(z-line(y))>.011||y<.01||y>.126)continue
       const slope=(w(y+.0002)-w(y-.0002))/.0004
       points.push([i,z,w(y),n.getX(i),n.getY(i),n.getZ(i),slope])
     }
@@ -44,14 +40,13 @@ export function leather(bags){
       }
       last=amount
     }
-    bags.updateMatrix()
-    return tip.set(strapX+.014,biteHeight,biteDepth+.0015+amount*draw).applyMatrix4(bags.matrix)
+    deck.updateMatrix()
+    return tip.set(strapX+.014,biteHeight,biteDepth+.0015+amount*draw).applyMatrix4(deck.matrix)
   }
 }
 
 const {sin,cos,min,max,exp}=Math
 const slate=0x515153,black=0x181715
-const perch=new Vector3(.3505,1.42135,.65505)
 const hook=new Vector3(-.093,-.044,0)
 
 // Two toes forwards, two back, with the claws curled under the rear
@@ -147,7 +142,11 @@ function bird(parent,light){
 // Keep the point of the bill on the moving leather throughout contact.
 // A throttle blip can interrupt any part of the performance.
 export function create({auto,light}){
-  const pull=leather(auto.bags)
+  const {deck}=auto
+  const pull=leather(deck)
+  deck.updateMatrix()
+  const perch=new Vector3(...deck.userData.rail).applyMatrix4(deck.matrix)
+  perch.y+=.0095
   const root=group()
   const {head,jaw,lids,breast,neck,tail,feet,wings}=bird(root,light)
   const mouth=new Vector3()

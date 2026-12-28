@@ -34,7 +34,7 @@ for(let row=0;row<height;row++){
   const depth=(7+101*(row+.5)/height)**2
   for(let col=0;col<width;col++){
     const px=depth*Math.tan(2*(col+.5)/width-1)
-    const x=px*c-s*depth+origin.x-LANE,z=station+c*depth+s*px
+    const x=px*c-s*depth+origin.x+LANE,z=station+c*depth+s*px
     const u=clamp((x/21600+.5)*3072,0,3070),v=clamp((z+8100)/32400*6144,0,6142)
     const dx=channel(normal,3072,0,u,v)*2-1,dz=channel(normal,3072,1,u,v)*2-1
     const up=sqrt(max(.002,1-dx*dx-dz*dz))
@@ -58,7 +58,7 @@ await sharp(relief,{raw}).jpeg({quality:86,chromaSubsampling:'4:4:4',mozjpeg:tru
 const seen=new Map(),angular=[],attrs=[],indices=[],occlusion=[]
 function vertex(i){
   const e=xyz[3*i],z=-xyz[3*i+2]
-  const a=e-origin.x+LANE,b=z-station
+  const a=e-origin.x-LANE,b=z-station
   const x=c*a+s*b,d=c*b-s*a
   if(d<52||x/d< -1.64||x/d>1.64||d>18250)return -1
   const key=e*256*1e7+z*256
@@ -85,7 +85,7 @@ function vertex(i){
   return id
 }
 for(let i=0;i<h.length/BLOCK;i++){
-  const x=boxes[i*8]-origin.x+LANE,z=-boxes[i*8+2]-station
+  const x=boxes[i*8]-origin.x-LANE,z=-boxes[i*8+2]-station
   const span=boxes[i*8+4]+boxes[i*8+6]
   if(c*z-s*x+span<52||abs(c*x+s*z)>1.65*(c*z-s*x+span)+span)continue
   const mask=h[i*BLOCK+3]

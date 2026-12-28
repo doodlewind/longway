@@ -1,24 +1,31 @@
 import {clamp} from './route.js'
+import {mobile} from './picture.js'
 const driving=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','KeyX'])
 const dead=(v,d=.109)=>Math.sign(v)*clamp((Math.abs(v)-d)/(1-d))
 
-export function input(canvas,action,gesture){
+export function input(canvas,action,gesture,look){
   const down=new Set(),subs=new AbortController()
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:subs.signal})
   const pointer={id:null,start:0,y:0,x:0,speed:0}
+  const gaze={id:null,x:0,y:0}
+  const centre=()=>{
+    if(gaze.id===null)return
+    gaze.id=null
+    look.release()
+  }
   const release=()=>{
     if(pointer.touch)gesture?.()
     pointer.touch=false
     pointer.id=null
     pointer.x=pointer.speed=0
   }
-  const clear=()=>{down.clear();release()}
+  const clear=()=>{down.clear();release();centre()}
   on(window,'blur',clear)
   on(document,'visibilitychange',clear)
   on(window,'keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey)return
     if(e.target.matches('input,select,textarea')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code))return
-    if(e.code==='Space'&&e.target.matches('button')&&e.target.matches(':focus-visible'))return
+    if(e.code==='Space'&&e.target.matches('button,summary')&&e.target.matches(':focus-visible'))return
     if(driving.has(e.code)){
       e.preventDefault()
       if(!e.repeat)action('driving')
@@ -27,14 +34,32 @@ export function input(canvas,action,gesture){
   })
   on(window,'keyup',e=>down.delete(e.code))
   on(canvas,'pointerdown',e=>{
-    if(e.button!==0||pointer.id!==null)return
+    if(e.button!==0)return
+    // Assign the role once. Two thumbs can steer and look independently
+    // even when an accelerating finger crosses the middle of the screen.
+    const touch=mobile||e.pointerType==='touch'
+    const viewing=touch?e.clientY<window.innerHeight*.5:!e.shiftKey
+    const drag=viewing?gaze:pointer
+    if(drag.id!==null)return
     canvas.setPointerCapture(e.pointerId)
-    pointer.id=e.pointerId;pointer.start=e.clientX;pointer.y=e.clientY
-    pointer.tapped=e.timeStamp
-    pointer.touch=e.pointerType==='touch'
-    action('grab',e)
+    drag.id=e.pointerId
+    drag.start=e.clientX
+    drag.originY=drag.y=e.clientY
+    drag.tapped=e.timeStamp
+    if(viewing){
+      gaze.x=e.clientX
+      look.begin()
+    }else pointer.touch=e.pointerType==='touch'
   })
   on(canvas,'pointermove',e=>{
+    if(e.pointerId===gaze.id){
+      if(gaze.tapped!==-Infinity&&Math.hypot(e.clientX-gaze.start,e.clientY-gaze.originY)<=7)return
+      gaze.tapped=-Infinity
+      look.drag((e.clientX-gaze.x)/window.innerWidth,(e.clientY-gaze.y)/window.innerHeight)
+      gaze.x=e.clientX;gaze.y=e.clientY
+      action('look')
+      return
+    }
     if(e.pointerId!==pointer.id)return
     if(Math.hypot(e.clientX-pointer.start,e.clientY-pointer.y)>7)pointer.tapped=-Infinity
     const w=Math.min(156,window.innerWidth*.19)
@@ -44,10 +69,12 @@ export function input(canvas,action,gesture){
     if(pointer.touch)gesture?.(pointer)
   })
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(canvas,ev,e=>{
-    if(e.pointerId!==pointer.id)return
-    const tap=ev==='pointerup'&&e.timeStamp-pointer.tapped<480&&
-      Math.hypot(e.clientX-pointer.start,e.clientY-pointer.y)<=7
-    release()
+    const drag=e.pointerId===gaze.id?gaze:e.pointerId===pointer.id?pointer:null
+    if(!drag)return
+    const tap=ev==='pointerup'&&e.timeStamp-drag.tapped<480&&
+      Math.hypot(e.clientX-drag.start,e.clientY-drag.originY)<=7
+    if(drag===gaze)centre()
+    else release()
     if(tap)action('tap',e)
   })
   const has=(a,b)=>+(down.has(a)||down.has(b))

@@ -116,6 +116,8 @@ nav button svg{width:24px;height:24px}
 #views button small{font-size:11px;color:var(--muted)}
 #views button small:not([hidden])+svg{display:none}
 #views button[aria-pressed=true] svg{color:var(--light);opacity:1}
+#views>div,#quality-caption{color:var(--muted);font-size:12px;line-height:1.45;text-align:center;margin-top:8px}
+#views>div{border-top:1px solid var(--line);padding:9px 0 5px}
 #panel{top:calc(var(--top) + 59px);right:var(--edge);width:min(337px,100% - 24px);max-height:calc(100% - var(--top) - 81px);padding:16px 23px 14px}
 .title{display:flex;align-items:center;justify-content:space-between;margin:0 -10px 16px 0}
 .title h2{font:400 28px/1 var(--book);letter-spacing:-.025em}
@@ -136,6 +138,10 @@ hr{border:0;border-top:1px solid #fffaee24;margin:14px 0 18px}
 [aria-checked=true] .toggle{background:var(--light)}
 [aria-checked=true] .toggle:after{background:#252b25;transform:translateX(14px)}
 #keys svg:last-child{margin-left:auto;width:17px}
+#about{font-size:13px;line-height:1.55;color:var(--muted)}
+#about summary{cursor:pointer;padding:10px 0;outline-offset:2px}
+#about summary:is(:hover,:focus-visible),#about[open] summary{color:var(--light)}
+#about div{margin-bottom:9px}
 #song{margin:-5px -9px 4px;gap:5px}
 #song span{flex:1}
 #song svg{width:18px}
@@ -308,6 +314,14 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   #place h2{font-size:20px}
   #part{font-size:9px}
   #speed b{font-size:29px}
+}
+@media(max-height:425px) and (min-width:470px){
+  #views{
+    display:grid;grid-template-columns:1fr 1fr;gap:2px 5px;
+    width:340px;left:50%;transform:translateX(-50%)
+  }
+  #views button{height:39px}
+  #views>div{margin:0;padding:3px 0;border:none;line-height:1.35}
 }
 @media(max-width:360px){
   .touch nav{gap:0}

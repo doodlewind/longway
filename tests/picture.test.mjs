@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {touchDevice,picture} from '../src/picture.js'
-import {pixels} from '../src/cadence.js'
+import {pixels,Adaptive} from '../src/cadence.js'
 import {highTrial,watchGraphics} from '../src/graphics.js'
 
 test('Phone and tablet detection survives rotation and attaching a pointing device',()=>{
@@ -35,6 +35,19 @@ test('All three mobile presets stay distinct and bounded at high DPR in both ori
   }
   assert.deepEqual(picture('film',true),picture('film',false))
   assert.equal(picture('high',false).shown,5200000)
+})
+
+test('Each preset gives the moving camera more samples even below the pixel cap',()=>{
+  for(const [w,h,dpr] of [[1280,720,1],[1920,1080,1],[2560,1440,2],[844,390,1]]){
+    let previous=0
+    for(const q of ['low','medium','high']){
+      const {width,height,scale}=pixels(w,h,dpr,q,w<1000)
+      const samples=width*height*scale**2
+      assert.ok(samples>previous*1.17,w+' '+q+' uses '+samples+' after '+previous)
+      assert.ok(scale<=1&&scale>=.5)
+      previous=samples
+    }
+  }
 })
 
 test('Only interrupted mobile High setups leave a restart marker',t=>{
@@ -81,4 +94,28 @@ test('Allocation failures and duplicate device loss signals offer one restart wi
   assert.equal(renderer._isDeviceLost,true)
   assert.equal(restarts,1)
   assert.equal(destroyed,1)
+})
+
+test('A delayed exposure or sustained pressure keeps relative preset budgets intact',()=>{
+  for(const [w,h,dpr,small] of [[1280,720,1,false],[844,390,3,true],[440,956,3,true]]){
+    const last=[0,0,0,0]
+    for(const q of ['low','medium','high']){
+      const {width,height,scale}=pixels(w,h,dpr,q,small)
+      const a=new Adaptive(scale)
+      const sample=i=>{
+        const area=width*height*a.scale**2
+        assert.ok(area>last[i]*1.17,'quality overlap at '+q+', overload stage '+i)
+        assert.ok(a.scale>=.5&&a.scale<=scale)
+        last[i]=area
+      }
+      a.relieve(115)
+      sample(0)
+      a.relieve(200)
+      sample(1)
+      for(let i=0;i<90;i++)a.sample(42)
+      sample(2)
+      for(let i=0;i<360;i++)a.sample(20)
+      sample(3)
+    }
+  }
 })

@@ -4,6 +4,10 @@ import {rng,TAU} from './route.js'
 import {air} from './light.js'
 import {pineModel} from './pine.js'
 
+// Leave room for an entire tile edge and the farthest drone position
+// inside the resident corridor, even when looking backwards.
+export const pineReach={ahead:1430,behind:435}
+
 export function fir(type){
   const {pos,tex,index,shade,far,chord,finish,target}=pineModel(type)
   const geo=new T.BufferGeometry()
@@ -53,7 +57,12 @@ fn branchLighting(tex:vec4f,form:vec4f,p:vec3f,local:vec3f,n:vec3f,eye:vec3f,dir
   let bleached=mix(plant,vec3f(.071,.041,.023)*(.26+1.35*tex.g),.46*step(.52,-form.z));
   let body=bleached*(hemisphere*mix(1.,barkFill,isWood)+direct);
   let rim=vec3f(.11,.11,.059)*scatter*tex.b*onTip*(.14+.86*lit)*(1.-isWood);
-  return vec4f(aerial(body+rim,p,eye,dir,gold),tex.a);
+  // Atmospheric haze takes the fine tips first. Stagger the last
+  // visible branches by tree, independent of frame rate.
+  let forward=smoothstep(-68.,135.,eye.z-p.z);
+  let reach=mix(${pineReach.behind}.,${pineReach.ahead}.,forward);
+  let fade=smoothstep(.64+.135*form.w,.88+.12*form.w,length(p-eye)/reach);
+  return vec4f(aerial(body+rim,p,eye,dir,gold),tex.a*(1.-fade));
 }`,[air])
 
 export function firMaterial(a,l){
@@ -70,7 +79,7 @@ export function firMaterial(a,l){
   const twig=varying(vec4(finish,form.z,wax))
   const axis=form.z.greaterThan(0).select(vec2(0,1),vec2(1,0))
   const st=varying(uv().add(axis.mul(slide.w)))
-  const high=texture(a.sprays,st).bias(-.37)
+  const high=texture(a.sprays,st)
   const up=vec3(0,1,0)
   const point=positionWorld
   const sun=l.foliage(point,up)

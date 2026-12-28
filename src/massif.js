@@ -12,19 +12,34 @@ import {moraineShrubs,postShadows} from './cushions.js'
 import {LENGTH,smooth} from './route.js'
 import {mountainGrid,U,V,sightlines,ridgeLines,deltaRanges} from './mountain-grid.js'
 const veil=wgslFn(marineVeil)
-// Fill the first optical depths with scattered light. The cloud deck
-// behind the rocks can only emerge near complete extinction. Keep the
-// solar core independent of that diffuse contribution.
+// Interpolate premultiplied atmospheric light, without the sky shader's
+// direct sun. A vertex outside the marine layer needs no LUT samples.
 const mist=wgslFn(`
 fn seaMist(p:vec3f,eye:vec3f,sun:vec3f,gold:f32,h:f32,lut:texture_2d<f32>,sm:sampler)->vec4f{
   if(h<=0.){return vec4f(0.);}
   let dir=normalize(p-eye);
   let sky=clearAir(dir,sun,gold,lut,sm);
-  let core=smoothstep(.9964,.99991,dot(dir,sun));
-  let multiple=(h+h*h+h*h*h)*(1.-core);
   let wash=mix(vec3f(.16,.19,.22),sky,smoothstep(-.12,.025,dir.y));
-  return vec4f(wash*multiple,multiple);
+  return vec4f(wash*h,h);
 }`,[clearAir])
+// The dome uses destination alpha. Even a tiny gap admits the bright
+// solar image. Resolve the haze as colour on the nearest visible ridge
+// across the full disc and halo, including in mirrors and water.
+const mountainWeights=wgslFn(`
+fn mountainWeights(p:vec3f,eye:vec3f,sun:vec3f,h:f32)->vec3f{
+  if(h<=0.){return vec3f(1.,0.,1.);}
+  let cone=smoothstep(.988,.994,dot(normalize(p-eye),sun));
+  // Away from the sun retain the original h^4 sky contribution. In
+  // its direction, dissolve the last trace of rock into diffuse mist
+  // before clearing the mist itself at the survey's outer boundary.
+  let fade=cone*smoothstep(.94,.98,h);
+  let block=cone*(1.-smoothstep(.98,1.,h));
+  let through=h*h*h*(1.-block);
+  let coverage=1.-h*through;
+  let land=(1.-h)*(1.-fade);
+  let air=1.-through+(1.-h)*fade/max(.94,h);
+  return vec3f(vec2f(land,air)/max(coverage,.00001),coverage);
+}`)
 const shade=wgslFn(`
 fn granite(p:vec3f,eye:vec3f,sun:vec3f,radiance:vec3f,gold:f32,chart:f32,nrm:vec3f,mask:vec3f,occluder:f32,fine:vec3f,veins:vec3f,textureN:vec3f,weather:vec3f,rockN:vec3f,breakup:vec3f,scrub:vec3f,land:vec3f,ortho:vec3f,chips:vec3f,leaves:vec3f,bank:vec3f,shoal:vec3f,runoff:vec3f,
   bars:vec4f,courses:f32,silt:vec3f,braid:vec3f,canopy:f32,atmosphere:f32)->vec3f{
@@ -647,12 +662,11 @@ function compact(scene,renderer,heights,mat,l,detail=false,table,field){
   // varying scattered light at the survey posts with its own sampler.
   const airMap=texture(l.lut)
   const scatter=varying(mist(positionWorld,cameraPosition,l.dir,l.gold,density,airMap,sampler(airMap)))
-  const strength=scatter.a.add(1)
-  const coverage=varying(density).oneMinus().mul(strength).saturate()
+  const weights=mountainWeights(positionWorld,cameraPosition,l.dir,scatter.a)
   mat.blending=T.NoBlending
-  mat.colorNode=mat.colorNode.add(scatter.rgb).div(strength)
-  mat.opacityNode=coverage
-  mat.receiverNode=coverage
+  mat.colorNode=mat.colorNode.mul(weights.x).add(scatter.rgb.mul(weights.y))
+  mat.opacityNode=weights.z
+  mat.receiverNode=weights.z
   const mesh=new T.Mesh(geo,mat)
   mesh.name=detail?"Dolomite cirque":"Glacier valley"
   mesh.frustumCulled=false;mesh.renderOrder=detail?1:2;mesh.userData.noSun=true;mesh.userData.bakedOrigin=true

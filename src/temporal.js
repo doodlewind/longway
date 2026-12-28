@@ -246,7 +246,12 @@ var<workgroup> colourTile:array<vec3f,100>;
     let depthWeight=select(mix(reject,1.,stable*.969),0.,uncovered);
     let temporal=mix(.876,.726,smoothstep(.25,19.,speed))*mix(.42,1.,agree)*(1.-.39*travel);
     let confidence=mix(temporal,weight,refine)*depthWeight*select(exposureWeight(path.w,dest,res),1.,edge);
-    let detail=clamp(current+(current-mean)*.292*travel,lo,high);
+    // Resolve high-contrast moving edges from the existing footprint.
+    // When a needle or glint drops between samples, sharpening the new
+    // exposure a second time amplifies the sparkle on every other frame.
+    let edgeContrast=smoothstep(.035,.137,spread.x);
+    let gain=mix(.243*travel,-.21,edgeContrast);
+    let detail=clamp(current+(current-mean)*gain,lo,high);
     let measured=mix(detail,nearest,refine*smoothstep(.013,.39,footprint)*depthWeight);
     colour=mix(measured,clipped,confidence);
   }

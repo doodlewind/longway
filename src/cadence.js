@@ -52,17 +52,24 @@ export class Cadence {
 }
 
 export function pixels(w,h,dpr,quality,small){
-  const {shown,drawn}=picture(quality,small)
+  const {shown,drawn,sampling=1}=picture(quality,small)
   const dpi=Math.min(dpr,Math.sqrt(shown/(w*h)))
   const width=Math.max(4,2*Math.round(w*dpi/2))
   const height=Math.max(4,2*Math.round(h*dpi/2))
-  const scale=Math.min(1,Math.sqrt(drawn/(width*height)))
+  // On a 1x display all three pixel budgets can exceed the size of the
+  // window. A relative limit still saves work at Low and Medium while
+  // preserving full-resolution history and stationary photographs.
+  const scale=Math.min(sampling,Math.sqrt(drawn/(width*height)))
   return {width,height,scale}
 }
 export class Adaptive{
   constructor(scale){this.reset(scale)}
   reset(scale){
     this.scale=this.cap=scale
+    // Pressure is relative to this preset's primary sample budget. A
+    // fixed 50% or 70% of the display made all tiers identical on 1x.
+    this.minimum=Math.max(.5,scale*2/3)
+    this.relief=Math.max(this.minimum,scale*5/6)
     this.slow=0;this.fast=0;this.surge=0;this.count=0;this.total=0;this.ahead=0
   }
   // A sustained stall becomes visible in queue age well before a
@@ -72,7 +79,7 @@ export class Adaptive{
     // The first few dozen frames can be much faster than the sustained
     // rate. If even that burst is backlogged, protect the first cut as
     // soon as GPU timing confirms the pressure.
-    const next=age>=158||opening?.5:Math.min(q,.7)
+    const next=age>=158||opening?this.minimum:Math.min(q,this.relief)
     if(q<=next+.001)return
     this.reset(this.cap)
     this.surge=q
@@ -88,8 +95,8 @@ export class Adaptive{
     if(this.fast>=15)this.ahead+=this.total<396&&this.scale<this.surge-.01&&this.scale<.76?2:1
     else this.ahead=0
     const q=this.scale
-    if(down){this.scale=Math.max(.5,q-.1);this.surge=0}
-    else if(this.ahead>=4){this.scale=Math.min(this.cap,q+.1);this.ahead=0}
+    if(down){this.scale=Math.max(this.minimum,q-this.cap*.1);this.surge=0}
+    else if(this.ahead>=4){this.scale=Math.min(this.cap,q+this.cap*.1);this.ahead=0}
     this.total=this.count=this.slow=this.fast=0
     if(Math.abs(this.scale-q)>.001)return this.scale
   }

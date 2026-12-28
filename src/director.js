@@ -1,6 +1,7 @@
 // Static lenses and travelling shots use the same rig as the film.
 import {mod,frame,clamp,mix,smooth,relax,LENGTH,hash} from './route.js'
-export const lenses=['Cinema','Chase','Driver','Bonnet','Touring','Portrait']
+import {flight,Look} from './camera-rig.js'
+export const lenses=['Cinema','Chase','Driver','Bonnet','Touring','Portrait','Drone']
 export const opening={back:9.13,height:1.59,side:2.34,aim:.874,tilt:-.024,fov:31}
 const chase={back:8.65,height:1.97,side:.7,aim:.371,tilt:.036,fov:36.5}
 const driver={cockpit:true}
@@ -36,7 +37,7 @@ const depart=[opening,{side:1.48,back:10.08,height:1.88,aim:.56,tilt:.012}]
 const approach=[opening,{...depart[1],tilt:-.022}]
 const follow=[trail,{side:-.96,aim:-.14,height:1.44,back:9.06,tilt:-.019}]
 const face=[reverse,{back:-7.19,side:2.81,height:1.21,tilt:-.031}]
-// Parallel tracking on the passenger side of the car. Keep the focal
+// Parallel tracking on the driver's side of the car. Keep the focal
 // length fixed and use the width of the vacant lane to move from the
 // wing to a view down the length of the bonnet.
 const wing=[{back:-4.18,height:1.15,side:4.74,aim:-.312,tilt:-.081,fov:26.2,tracking:true},
@@ -136,9 +137,12 @@ function cinema(v,r){
 export class Director {
   constructor(mode=0){
     this.mode=mode
+    this.look=new Look()
     this.reset()
   }
   reset(){
+    this.look.reset()
+    this.take=null
     this.previous=null
     this.lag=0
     this.rise=0
@@ -164,7 +168,12 @@ export class Director {
     // the driver turns cruise back on before touching the pedals.
     const rack=this.mode===0&&v.visits?.look
     const active=rack?1:this.active(v)
-    const [id,shot]=active?[active===this.mode?lenses[active]:'Hands',{...fixed[active]}]:cinema(v,r)
+    // Keep a hand-held look in the same rig through an editorial cut.
+    // Resume the reel at the current station when the camera settles.
+    if(active)this.take=null
+    else if(!this.take||!(this.look.held||this.look.yaw||this.look.pitch))this.take=cinema(v,r)
+    const [id,shot]=active===6?[lenses[active],flight(v,r,aspect)]:
+      active?[active===this.mode?lenses[active]:'Hands',{...fixed[active]}]:[this.take[0],{...this.take[1]}]
     const cut=this.previous!==id
     this.previous=id
     if(cut){
@@ -173,7 +182,13 @@ export class Director {
     this.lag=relax(this.lag,v.offset,4.4,dt)
     this.rise=relax(this.rise,v.speed,1.96,dt)
     this.nose=relax(this.nose,r.pitch,4,dt)
+    if(shot.drone){
+      v.cockpit=false
+      this.look.apply(shot,v,r,dt,aspect)
+      return {shot,cut,id}
+    }
     if(!shot.cockpit&&!shot.forward){
+      if(shot.tracking){shot.side*=-1;shot.aim*=-1}
       const forward=shot.back>0
       const lag=clamp(this.lag-v.offset,-.69,.69)
       // Only elevated views over the river and coast cross a barrier.
@@ -261,9 +276,10 @@ export class Director {
       const watch=smooth(109,30,gap)*smooth(-61,5,gap)
       shot.fov-=watch*40
       shot.tilt+=watch*.159
-      shot.turn-=watch*(.065+.249*smooth(29,2,gap))
+      shot.turn+=watch*(.065+.249*smooth(29,2,gap))
     }
     v.cockpit=!!shot.cockpit
+    this.look.apply(shot,v,r,dt,aspect)
     return {shot,cut,id}
   }
 }

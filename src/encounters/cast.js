@@ -1,4 +1,4 @@
-import {Group} from 'three/webgpu'
+import {Group,Vector3} from 'three/webgpu'
 
 // Stream optional geometry on the approach. Never hold up first light,
 // assign a second car to the hero's rig, or let an optional download
@@ -15,6 +15,7 @@ export function cast(world){
   roadside.visible=false
   scene.add(roadside)
   const actors=new Map()
+  const sight=new Vector3()
   function ready(kind){
     if(actors.has(kind))return !!actors.get(kind)
     actors.set(kind,null)
@@ -28,6 +29,14 @@ export function cast(world){
   }
   auto.visitors={
     roadside,
+    // A free look can point a forward-facing rig away from the road.
+    // Count a missed greeting only while the visitor was in the shot.
+    inView(camera){
+      const car=actors.get('other')?.group
+      if(!car?.visible)return false
+      sight.set(0,.84,0).applyMatrix4(car.matrixWorld).project(camera)
+      return Math.abs(sight.x)<=1&&Math.abs(sight.y)<=1&&Math.abs(sight.z)<=1
+    },
     update(state){
       const events=state.visits
       // A driver might stay parked after the crossing. The bird can

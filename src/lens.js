@@ -43,7 +43,7 @@ export function frameCar(camera,state,shot={}){
   camera.fov=fov
   camera.position.set(side,height,back)
   if(shot.target)focus.fromArray(shot.target)
-  else focus.set(aim,height-tilt*back,0)
+  else focus.set(aim,shot.focusY??height-tilt*back,0)
   if(shot.rack){
     const plane=stance(r,offset,state.steer)
     grade.set(plane.pitch,state.steer,plane.bank,'YXZ')
@@ -55,13 +55,13 @@ export function frameCar(camera,state,shot={}){
     // Interpolating the two eye positions directly swings the lens
     // fastest beside the rack. Turn the arm and extend it separately.
     const w=1-shot.rack
-    arm.copy(tip(-.793,1.862,1.777))
-    const target=tip(.317,1.564,.694)
+    arm.copy(tip(-.826,1.2284,3.0996))
+    const target=tip(.284,.9304,2.0166)
     arm.sub(target)
     const near=arm.length(),far=camera.position.sub(focus).length()
     arm.normalize().lerp(camera.position.normalize(),w)
     arm.setLength(near+(far-near)*w/(1+.22*shot.rack))
-    focus.lerp(target,shot.rack)
+    focus.lerp(target,shot.rack*(2-shot.rack))
     camera.position.copy(focus).add(arm)
     if(shot.follow){
       perch.copy(shot.bird).applyEuler(grade)
@@ -80,7 +80,6 @@ export function frameCar(camera,state,shot={}){
   camera.position.x+=r.x+offset
   camera.position.y+=r.h
   camera.position.z+=(state.origin||0)-s
-  // Close-up lenses can centre on a particular axle or trim piece.
   focus.applyAxisAngle(axis,r.yaw)
   focus.x+=r.x+offset
   focus.y+=r.h

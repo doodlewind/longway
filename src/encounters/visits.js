@@ -55,14 +55,14 @@ function moveFlock(group,v,dt){
 
 function traveller(v,site){
   const s=site+81
-  return {s,gap:s-v.s,offset:LANE,age:0,seen:0,speed:13,reply:null,beam:0,wave:0}
+  return {s,gap:s-v.s,offset:-LANE,age:0,seen:0,speed:13,reply:null,beam:0,wave:0}
 }
 function pass(other,v,dt){
   other.age+=dt
   other.s-=dt*other.speed*Math.cos(frame(other.s).yaw)
   other.gap=other.s-v.s
   const clearance=smooth(78,16,other.gap)*smooth(-34,-7,other.gap)
-  other.offset=mix(LANE,2.34,clearance*smooth(-1.46,-.65,v.offset))
+  other.offset=-mix(LANE,2.34,clearance*smooth(-1.46,-.65,-v.offset))
   if(other.reply!==null){
     const t=other.age-other.reply
     // Flash straight away, then raise the hand when close. Even a
@@ -89,7 +89,7 @@ export class Visits {
     this.kea=this.flock=this.other=null
     this.parked=this.beam=this.look=0
     this.flashed=this.honked=this.missed=-Infinity
-    this.right=2.4
+    this.left=-2.4
   }
   toggle(s){
     this.enabled=!this.enabled
@@ -172,7 +172,7 @@ export class Visits {
     }
     const gap=this.sites.meeting-v.s
     if(gap<420&&gap>=67&&this.ready('other')&&gap<=99){
-      if(v.offset<-.69&&v.speed>4)this.other=traveller(v,this.sites.meeting)
+      if(v.offset>.69&&v.speed>4)this.other=traveller(v,this.sites.meeting)
       this.sites.meeting=-Infinity
     }
     if(this.other){
@@ -181,7 +181,7 @@ export class Visits {
       // Offsets run along world X. On the steepest traverses a metre
       // of offset leaves only 80 cm between the two wing mirrors.
       const inside=2.34-2.29/Math.cos(r.yaw)
-      this.right=mix(2.4,inside,band(-33,-7,18,153,car.gap))
+      this.left=mix(-2.4,-inside,band(-33,-7,18,153,car.gap))
       if(car.gap<0&&!car.passed){
         car.passed=true
         if(car.reply===null&&car.seen>1.25)this.missed=v.time

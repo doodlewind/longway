@@ -57,20 +57,23 @@ fn bladeLighting(tex:vec4f,st:vec2f,b:vec4f,sun:vec3f,light:vec3f,p:vec3f,eye:ve
   let leafLight=clamp(.089+2.57*tex.g*tex.g+.426*tex.b+.164*tex.r,.13,1.226);
   let tips=smoothstep(.421,.928,tex.b);
   let bush=mix(shrubbery,vec3f(.247,.189,.089),tips*.279)*leafLight;
-  let pine=mix(fir,bush,1.-step(.2,abs(b.y-6.)))*(.72+.46*b.w)*mix(.48,1.,ao);
+  let scrub=1.-step(.2,abs(b.y-6.));
+  let paired=scrub>.5&&b.w<0.;
+  let tint=select(b.w,-1.-b.w,paired);
+  let pine=mix(fir,bush,scrub)*(.72+.46*tint)*mix(.48,1.,ao);
   let main=mix(reed,pine,shrub)*(.42+sunFacing*.59)*(vec3f(.211,.252,.306)+.571*light*mix(lit,1.,.107*alpine));
   let trunk=.54*(1.-smoothstep(.134,.227,abs(st.x-.5)));
   let root=select(1.,smoothstep(.013,.235,h)+trunk,shrub>.1);
-  let scrub=1.-step(.2,abs(b.y-6.));
   let scrubEdge=smoothstep(.06,.297,h+.042*tex.r);
-  // Within the first few metres only the curved 3D boughs should
-  // resolve. Full alpha multiplied by .31 used to leak past alphaTest.
-  let mask=mix(1.,scrubEdge*(.158+.842*smoothstep(6.,54.,d)),scrub);
+  // Card-only shrubs stay rooted all the way to the lens. For paired
+  // roots keep a full silhouette until the forks are well established.
+  let mask=mix(1.,scrubEdge*select(1.,smoothstep(27.+14.*seed,91.,d),paired),scrub);
   let terrace=step(31.5,b.y);
   let reach=mix(vec2f(63.,97.),vec2f(216.,356.),terrace);
   let distanceToBank=smoothstep(159.,433.,eye.z-p.z);
   let high=scrub*smoothstep(2.6,4.93,b.x)*distanceToBank;
-  let woodland=mix(vec2f(638.,829.),vec2f(1170.,1520.),high);
+  let spread=fract(11.31*seed);
+  let woodland=mix(vec2f(527.+98.*spread,751.+78.*spread),vec2f(1030.+125.*spread,1390.+130.*spread),high);
   let fade=mix(reach,woodland,shrub);
   let thin=alpine*(1.-smoothstep(8.,28.,d));
   let clump=terrace*smoothstep(46.,127.,d);
@@ -93,10 +96,13 @@ export function bladeMat(a,l) {
   const site=attribute('place','vec4'),sprig=attribute('species','vec4')
   m.positionNode=blade(positionLocal,site,sprig,cameraPosition.sub(modelWorldMatrix.element(3).xyz),l.t,l.reeds)
   const b=varying(sprig),st=uv()
-  const direction=b.z.mul(43.225).fract().step(.5)
+  // Select the atlas cell once per vertex. A rounded interpolant just
+  // below an integer would wrap to a different species inside a quad,
+  // corrupting both the alpha sample and its mip derivatives.
+  const direction=sprig.z.mul(43.225).fract().step(.5)
   const u=st.x.sub(.5).mul(direction.mul(2).sub(1)).add(.5)
-  const atlas=vec2(u.mul(.242).add(.004).add(b.y.mod(4).mul(.25)),st.y.mul(.48).add(.01).add(float(1).sub(b.y.div(4).floor().mod(2)).mul(.5)))
-  const sample=texture(a.flora,atlas).bias(-.5)
+  const atlas=vec2(u.mul(.242).add(.004).add(sprig.y.mod(4).mul(.25)),st.y.mul(.48).add(.01).add(float(1).sub(sprig.y.div(4).floor().mod(2)).mul(.5)))
+  const sample=texture(a.flora,varying(atlas))
   const color=needles(sample,st,b,l.dir,l.sunColor,positionWorld,cameraPosition,l.gold,l.foliage(positionWorld,vec3(0,1,0)))
   m.colorNode=color.rgb
   m.opacityNode=color.a
@@ -112,8 +118,8 @@ export function nature(a,l){
   const brush=thicket(a,l)
   const canopy=firMaterial(a,l)
   const registry={scrub:{geometry:brush.geo,proxy:brush.proxy,material:brush.mat,range:'detail',shadow:true}}
-  registry.flax=harakeke(l)
+  Object.assign(registry,harakeke(l))
   registry.windfall={geometry:windfall(),material:canopy,range:'detail',shadow:true}
-  for(let i=0;i<4;i++)registry['pine'+i]={...fir(i),material:canopy,range:'woods',shadow:true}
+  for(let i=0;i<4;i++)registry['pine'+i]={...fir(i),material:canopy,range:'canopy',shadow:true}
   return registry
 }

@@ -2,6 +2,7 @@
 // faceted 3D road and the final WebGPU shot use the same metre scale.
 import {frame,LANE} from '../route.js'
 import {sealHeight} from '../road-profile.js'
+import {stance} from '../stance.js'
 import {limit} from './timeline.js'
 
 export const station=6340
@@ -46,13 +47,17 @@ export function road(s,offset=0,rise=0){
   const t=limit((s+20)/step,0,steps-1.00001)
   const i=Math.floor(t),p=t-i
   const a=samples[i],b=samples[i+1]
-  const x=a.x-start.x+(b.x-a.x)*p+offset+LANE
+  const x=a.x-start.x+(b.x-a.x)*p+offset-LANE
   const y=a.h-start.h+(b.h-a.h)*p+sealHeight(offset)+rise
   return [cx*x+sx*s,y,sx*x-cx*s]
 }
+// Use the same right-lane contact plane and YXZ rotation as the live car.
+// The yaw is already accounted for in the road and camera coordinates.
+const plane=stance(start,LANE)
+const cb=cos(plane.bank),sb=sin(plane.bank),cp=cos(plane.pitch),sp=sin(plane.pitch)
 export function carPoint(x,y,z){
-  // Pitch and road crown at the tyre contact patch.
-  return [x,y+.064-.012*LANE+.039*z+.011*x,z-.039*y]
+  const rise=sb*x+cb*y
+  return [cb*x-sb*y,plane.base-start.h+cp*rise-sp*z,sp*rise+cp*z]
 }
 export const alpine=[
   [-.35,.298],[-.03,.195],[.07,.243],[.138,.14],[.206,.189],[.26,.104],[.32,.142],[.352,.19],[.383,.166],[.407,.222],

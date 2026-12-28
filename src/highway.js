@@ -58,7 +58,8 @@ export function roadside(a,l){
   for(const [name,material] of Object.entries(materials)){
     material.outputNode=veil
     for(const [type,geometry] of Object.entries(shapes)){
-      registry[name+'/'+type]={geometry,material,range:'road',shadow:material!==wire&&material!==fastener}
+      const guide=material===post||material===black||material===red
+      registry[name+'/'+type]={geometry,material,guide,tint:guide,range:'road',shadow:material!==wire&&material!==fastener}
     }
   }
   return registry

@@ -17,7 +17,7 @@ export async function cinema(canvas,width,height){
   const summation=screen(vec4(texture(contact.texture,uv()).rgb.mul(weight),1))
   Object.assign(summation.material,{blending:T.AdditiveBlending,transparent:true})
   const developFilm=develop(composite.texture,width,height)
-  async function expose({s=305,n=32,shot={},color=0,open=false,speed=18,offset=-LANE,wheel=0,rpm,brake=0,lamps}={}){
+  async function expose({s=305,n=32,shot={},color=0,open=false,speed=18,offset=LANE,wheel=0,rpm,brake=0,lamps}={}){
     const start=performance.now()
     await world.stream(s)
     const state={s,offset,speed,color,open,wheel,rpm,brake,lamps,cockpit:!!shot.cockpit}

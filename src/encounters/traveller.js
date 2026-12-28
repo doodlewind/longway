@@ -22,7 +22,7 @@ export function openTarga(packed){
       const glass=[]
       for(let j=0;j<indices.length;j+=3){
         const tri=indices.subarray(j,j+3)
-        if(tri.every(i=>p.getX(i)>.53&&p.getZ(i)>-.10&&p.getZ(i)<.65)&&tri.some(i=>p.getZ(i)>.10))continue
+        if(tri.every(i=>p.getX(i)<-.53&&p.getZ(i)>-.10&&p.getZ(i)<.65)&&tri.some(i=>p.getZ(i)>.10))continue
         glass.push(...tri)
       }
       g.setIndex(glass)
@@ -88,7 +88,7 @@ function cabin(car,mat){
 
 const up=new T.Vector3(0,1,0)
 function driver(car,model,mat){
-  // Right-hand drive, nearest the centre line. The head and glasses
+  // The cabin is mirrored as a unit at assembly. The head and glasses
   // share only immutable geometry with the other car's portrait.
   const head=group(car,.333,.968,.211)
   const face=model.clone()
@@ -229,9 +229,12 @@ export async function create({assets,cube,light}){
     }
   }
   const wheels=tyres(car,mat)
-  cabin(car,mat)
   registration(car)
-  const wave=driver(car,assets.portrait,mat)
+  // Left-hand drive puts the waving hand beside the open centre-line window.
+  const interior=group(car)
+  interior.scale.x=-1
+  cabin(interior,mat)
+  const wave=driver(interior,assets.portrait,mat)
   const flash=headlamps(car,cube.texture)
   const contact=light.visitor.value
   return {group:car,pose(other,state){

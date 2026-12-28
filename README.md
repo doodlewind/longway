@@ -1,6 +1,6 @@
 # Endless Road
 
-A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 Targa. Two suitcases ride on the roof. There's no timer or destination.
+A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 Targa. Two suitcases ride on the roof. Open the Targa and a cream case travels on a chrome rack above the rear grille. There's no timer or destination.
 
 [![Endless Road in Tasman Valley](film/opening.jpg)](https://endlessroad-alps.vercel.app/)
 
@@ -8,11 +8,13 @@ A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 T
 
 [v2 picture sequence](film/evolution.jpg) · [Inside the Targa](film/reveal.jpg) · [Body study](film/studio.jpg)
 
+Endless Road is a fan-made, non-commercial tribute to nature and classic Porsches. This project has no affiliation, sponsorship, or business relationship with Porsche AG. You can also read this notice under **Settings → About Endless Road**.
+
 ## Take the wheel
 
 Use a browser with WebGPU and hardware acceleration. Desktop Chrome is recommended. Phones and tablets start on Low unless you have saved a preference or set one in the URL.
 
-In the **v2 development build**, the opening film follows the same lakeside bend from a single white point to the full Southern Alps. It runs for two and a half minutes while the drive loads. Tap **Sound on/off** or press **M** for sound if the browser needs a gesture. As soon as the car and road are ready, choose **Skip intro** or press Space, Enter or Escape. Watching through the end starts you in the driver's seat beside Lake Pūkaki. Skipping takes you to the start of the trip in Tasman Valley.
+The opening film follows the same lakeside bend from a single white point to the full Southern Alps. It runs for two and a half minutes while the drive loads. Tap **Sound on/off** or press **M** for sound if the browser needs a gesture. As soon as the car and road are ready, choose **Skip intro** or press Space, Enter or Escape. Watching through the end starts you in the driver's seat beside Lake Pūkaki. Skipping takes you to the start of the trip in Tasman Valley.
 
 Use **Replay intro** in Settings or press **I** during a drive. The car waits at the same position, with the same camera and pause state, until you skip or finish the film. A direct link to a camera or location and the system's reduced-motion setting open the illustrated route notes instead. You can also set `?intro=0` or `?intro=1` explicitly.
 
@@ -22,7 +24,7 @@ V2 has a few rare roadside encounters. Turn **Settings → Roadside encounters**
 
 At the start of the road the flat-four cranks, catches and settles before the driver selects first. Pause the radio with **J** to hear the engine on its own.
 
-On a touchscreen, **drag left or right to steer, up to accelerate and down to brake**. Combine directions in a single drag. Lift your finger to let Scenic Cruise take over, or tap the steering wheel for sustained manual control. The guide fades away as you drive. Tap the road to reveal the controls and tap **?** for the guide. The camera changes your view, the speaker toggles sound, and the waves pause the radio. Tap a dot or drag along the route to change location.
+On a touchscreen, **drag in the upper half to look around**. In the lower half, drag left or right to steer, up to accelerate and down to brake. You can steer with one finger while looking with another. Lift your finger to let Scenic Cruise take over, or tap the steering wheel for sustained manual control. The guide fades away as you drive. Tap the road to reveal the controls and tap **?** for the guide. The camera changes your view, the speaker toggles sound, and the waves pause the radio. Tap a dot or drag along the route to change location.
 
 To run a local copy, use a recent Node.js release and npm from the project directory.
 
@@ -34,7 +36,7 @@ npm run preview -- --host 127.0.0.1 --strictPort
 
 Open [the local preview](http://localhost:4180/). The repository includes all driving assets and music. For live development use `npm run dev` and [port 4178](http://localhost:4178/).
 
-The car starts in Scenic Cruise. Cinema view changes the camera automatically. Use **C** to pick a fixed view. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
+The car starts in the right lane in Scenic Cruise with a changing camera. Use **C** to pick a fixed view. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
 
 | Control | Action |
 | --- | --- |
@@ -44,7 +46,9 @@ The car starts in Scenic Cruise. Cinema view changes the camera automatically. U
 | Q / E | Shift down or up and take manual control |
 | 1–5 / 0 | Select a gear directly or coast in neutral |
 | X | Hold the clutch pedal down |
-| C | Cycle Cinema, Chase, Driver, Bonnet, Touring and Portrait |
+| C | Cycle Cinema, Chase, Driver, Bonnet, Touring, Portrait and Drone |
+| Mouse drag | Orbit the car or turn your head. Release to centre the view |
+| Shift + drag | Steer sideways, accelerate up, brake down |
 | G | Open or close the Targa roof |
 | I | Replay the opening film |
 | Space or P | Pause and resume |
@@ -57,9 +61,13 @@ The car starts in Scenic Cruise. Cinema view changes the camera automatically. U
 
 Scenic Cruise shifts for you, including during brief steering, throttle and brake inputs. Let go and cruise resumes after a short delay. For manual driving press **R** or make a shift. Select **Driver** with **C** to see the right hand work the dog-leg lever. From neutral (**N**), press **E** for first. **Q** from first selects neutral. The driver handles the clutch and matches revs unless you hold **X**. An unsafe downshift is refused. Press **R** to resume cruise.
 
-On touchscreens, tap the steering wheel for manual control and use **−** and **+** while dragging on the road. A standard gamepad uses the left stick and triggers, D-pad down/up to shift, and the right face button for the clutch. The vibration slider adjusts engine and shift motion. It defaults to zero when the browser requests reduced motion.
+On touchscreens, drag in the upper half to look around and the lower half to drive. Tap the steering wheel for manual control and use **−** and **+** to shift. A standard gamepad uses the left stick and triggers, D-pad down/up to shift, and the right face button for the clutch. The vibration slider adjusts engine and shift motion. It defaults to zero when the browser requests reduced motion.
+
+To hold a composition, pause and drag. Press **Esc** or choose the view again to reset it.
 
 ## The drive
+
+The [Drone camera](https://endlessroad-alps.vercel.app/?s=5400&view=6) sweeps across the valley and lake, then descends below the forest canopy and through the tunnels. The orbit narrows in tight spaces to keep the car in view.
 
 At cruise speed the first 32.4 km take about half an hour. The road continues at the coast with another trip through the valleys. Later laps vary the bends, planting and camera choices. This is an imagined route. It combines surveyed terrain and places that are far apart in real life.
 
@@ -71,7 +79,7 @@ At cruise speed the first 32.4 km take about half an hour. The road continues at
 | 15–20 min | [Silver Forest](https://endlessroad-alps.vercel.app/?s=16200) | [The gorge crossing](https://endlessroad-alps.vercel.app/?s=17684) |
 | 20–30 min | [West Coast](https://endlessroad-alps.vercel.app/?s=21600) | [Estuary and evening light](https://endlessroad-alps.vercel.app/?s=25208) |
 
-The URL accepts `s` in metres, `view` from 0 to 5 in camera order, and `quality=high`, `medium` or `low`. Add `paused`, `clean` or `debug` for a paused start, a hidden HUD or performance readouts. Add `rolling` to skip ignition at station zero. Later stations and chapter jumps always start with the engine running.
+The URL accepts `s` in metres, `view` from 0 to 6 in camera order, and `quality=high`, `medium` or `low`. Add `paused`, `clean` or `debug` for a paused start, a hidden HUD or performance readouts. Add `rolling` to skip ignition at station zero. Later stations and chapter jumps always start with the engine running.
 
 ## Startup and repeat visits
 
@@ -82,6 +90,8 @@ Production builds fingerprint each file in `public/{terrain,models,textures,soun
 ## Rendering and checks
 
 Both renderers share the same world, lenses and film development. The offline path integrates jittered exposures across a 1/48 second shutter. The live path aims for 24 presentations per second, steps the drive at 240 Hz and resolves a jittered image using depth and motion. It can reduce the sampling resolution while preserving the displayed dimensions. The vehicle, water and mirrors have separate motion and reflection handling.
+
+Low, Medium and High have different moving resolution limits even on a 1× display. When the GPU falls behind, the renderer reduces sampling in proportion to each limit. Paused photos resolve at full display size. Changing quality preserves roadside sightlines and plant sizes.
 
 Phones and tablets share one set of compact textures across quality changes. The build resizes the largest maps before download. Mobile Low, Medium and High target up to 0.54, 0.90 and 1.44 million display pixels respectively. Higher presets also increase shadow, reflection and cloud detail. The game lets outstanding frames finish before resizing. If the graphics device disconnects, **Resume in Low quality** restarts at the same point on the road. If a tab closes unexpectedly while applying High, the next load in that tab tries Low.
 
@@ -103,6 +113,13 @@ WEBKIT=1 node tools/check-touch.mjs
 URL_BASE=http://127.0.0.1:4192/ node tools/check-encounters.mjs
 URL_BASE=http://127.0.0.1:4192/ PHONE=1 node tools/check-encounters.mjs
 URL_BASE=http://127.0.0.1:4192/ WEBKIT=1 node tools/check-encounters.mjs
+node tools/check-camera.mjs          # free look, roof, lane, presets and About
+WEBKIT=1 node tools/check-camera.mjs
+node tools/check-scenery.mjs         # moving bonnet frames on all three presets
+WEBKIT=1 STRIDE=1 node tools/check-scenery.mjs
+VIEW=6 OPEN=1 POSITIONS=305,5400,12124 OUT=.cache/drone node tools/check-scenery.mjs
+node tools/check-sun.mjs             # check the solar disc against near and distant terrain
+WEBKIT=1 node tools/check-sun.mjs
 
 # Check the HTTP cache across a full Chrome restart on the deployed build
 URL_BASE=https://endlessroad-alps.vercel.app/ node tools/check-http-cache.mjs
