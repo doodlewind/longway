@@ -138,7 +138,7 @@ function chapters(){
     const a=Math.max(first,at),b=Math.min(end,marks[i+1]?.[0]??end)
     if(b<=a)continue
     lines.push('[CHAPTER]','TIMEBASE=1/'+fps,'START='+(a-first),'END='+(b-first),
-      'title='+title.replace(/[\\=;#]/g,'\\function encode(){'))
+      'title='+title.replace(/[\\=;#]/g,c=>'\\'+c))
   }
   return lines.join('\n')+'\n'
 }

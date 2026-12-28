@@ -136,6 +136,7 @@ A normal launch has no seek control.
 node --test tests/intro*.test.mjs
 node tools/study-epochs.mjs 0 12 18 35 48.25 54 73 84 104
 node tools/check-leader.mjs        # production preview on port 4192
+node tools/check-intro-stream.mjs  # same preview, slow first load and warm replay
 node tools/check-intro.mjs --skip
 node tools/check-intro.mjs --watch
 node tools/check-intro.mjs --trace
@@ -147,7 +148,9 @@ W=1920 node tools/check-intro.mjs --pace
 
 The leader check holds all scripts and stylesheets and measures the first
 paint with three simulated network profiles. It needs Chrome and a local
-production build. The WebKit command needs Playwright WebKit with WebGPU.
+production build. The stream check holds back the Targa, rotates a narrow
+touchscreen during the first cut and checks for repeat downloads on reload.
+The WebKit command needs Playwright WebKit with WebGPU.
 
 Use `--trace` for an uninterrupted pass without mid-film screenshots.
 It checks every title's readable interval and logs delayed display
