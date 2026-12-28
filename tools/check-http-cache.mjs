@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {mkdir,mkdtemp,rm} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
 
 const {URL_BASE}=process.env
 assert.ok(URL_BASE,'Set URL_BASE to the deployed game URL')
@@ -17,6 +18,7 @@ async function visit(){
   try{
     const page=context.pages()[0]
     const errors=[]
+    await watchGPU(page)
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
     page.on('pageerror',e=>errors.push(e.message))
     await page.addInitScript(()=>{

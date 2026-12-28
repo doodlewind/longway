@@ -1,15 +1,24 @@
 // Read the actual compacted indirect draw counts after each view. Only for
 // profiling, since calculating these on CPU at run time would stall a frame.
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 const {W=1920,DRIVER='1',URL_BASE='http://localhost:4178/'}=process.env
 const browser=await chromium.launch({channel:'chrome'})
 try{
   const p=await browser.newPage({viewport:{width:+W,height:Math.round(W*9/16)}})
+  const errors=[]
+  await watchGPU(p)
   await p.routeWebSocket(/./,()=>{})
-  p.on('console',m=>{if(m.type()!=='debug')console.log(m.text().slice(0,580))})
+  p.on('console',m=>{
+    if(m.type()==='error')errors.push(m.text())
+    else if(m.type()!=='debug')console.log(m.text().slice(0,580))
+  })
+  p.on('pageerror',e=>errors.push(e.message))
   await p.goto(URL_BASE+'?lab')
+  await p.waitForFunction(()=>window.ready!=null)
   await p.evaluate(()=>window.ready)
-  await p.evaluate(async ({stations,driver})=>{
+  await p.evaluate(async ({stations,driver,lane})=>{
     const {world}=lab
     const {scene,props,renderer}=world
     const {device}=renderer.backend
@@ -47,7 +56,7 @@ try{
     }
     for(const s of stations){
       await lab.stream(s)
-      const draw=first=>lab.render({s,speed:18,time:s/18,travel:s,offset:-1.63,color:0},driver?{cockpit:true}:{back:8,side:2,height:1.8,tilt:.02,fov:35},1/24,first,first)
+      const draw=first=>lab.render({s,speed:18,time:s/18,travel:s,offset:lane,color:0},driver?{cockpit:true}:{back:8,side:2,height:1.8,tilt:.02,fov:35},1/24,first,first)
       await draw(true)
       if(lab.profile.frame%2)await draw(false)
       captures=[];offset=0;direct={}
@@ -72,5 +81,6 @@ try{
       read.unmap()
       captures=null
     }
-  },{stations:(process.env.POSITIONS||'305,6949,7910,8140,13700,17220').split(',').map(Number),driver:+DRIVER})
+  },{lane:LANE,stations:(process.env.POSITIONS||'305,6949,7910,8140,13700,17220').split(',').map(Number),driver:+DRIVER})
+  if(errors.length)throw Error(errors[0])
 }finally{await browser.close()}

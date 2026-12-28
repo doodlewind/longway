@@ -2,6 +2,8 @@
 // hardware depth and the two lens transforms. In particular, moving past
 // road markers and static tunnel fixtures must not freeze the first pose.
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 import {angles,trip} from './angles.mjs'
 
 const shots = process.env.SHOTS?JSON.parse(process.env.SHOTS):[
@@ -16,12 +18,13 @@ try{
   const page=await browser.newPage({viewport:{width:1920,height:1080}})
   await page.routeWebSocket(/./,()=>{})
   let errors=0
+  await watchGPU(page)
   page.on('console',m=>{if(m.type()==='error'){errors++;console.error(m.text().slice(0,850))}})
   page.on('pageerror',e=>{errors++;console.error(e.message)})
   await page.goto((process.env.URL_BASE||'http://localhost:4178/')+'?lab&w=1920&h=1080&quality=high')
   await page.waitForFunction(()=>window.ready!=null,null,{timeout:60000})
   await page.evaluate(()=>window.ready)
-  await page.evaluate(()=>{
+  await page.evaluate(lane=>{
     const {camera,renderer}=lab.world
     const {device}=renderer.backend
     const load=texture=>renderer.backend.get(texture).texture.createView({mipLevelCount:1})
@@ -74,7 +77,7 @@ try{
       let last,origin
       for(let j=0;j<steps;j++){
         const d=first+speed*j/24
-        const state={s:d,speed,time:d/18,travel:d,offset:-1.63,color:0,open:false}
+        const state={s:d,speed,time:d/18,travel:d,offset:lane,color:0,open:false}
         await lab.render(state,shot,1/24,!j,!j)
         const current=matrix.clone().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
         if(j+1===steps){
@@ -99,7 +102,7 @@ try{
       read.unmap()
       return stats
     }
-  })
+  },LANE)
   console.log('station | static pixels | far | >1px | >10px | vehicle | road | lit | shadow')
   for(const shot of shots){
     const counts=await page.evaluate(o=>check(o),{steps,...shot})

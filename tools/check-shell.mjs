@@ -1,6 +1,8 @@
 // Compare the colour and depth attachments before lens effects. Glass,
 // plated hardware and the two mirror images have to match the full car.
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 import assert from 'node:assert/strict'
 import {bonnet} from '../src/director.js'
 
@@ -10,13 +12,14 @@ try{
   const page=await browser.newPage({viewport:{width,height}})
   const errors=[]
   await page.routeWebSocket(/./,()=>{})
+  await watchGPU(page)
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,600))})
   page.on('pageerror',e=>errors.push(e.stack))
   page.setDefaultTimeout(180000)
   await page.goto((process.env.URL_BASE||'http://localhost:4178/')+'?lab&w=1920&h=1080&quality=high')
   await page.waitForFunction(()=>window.ready!=null)
   await page.evaluate(()=>window.ready)
-  const counts=await page.evaluate(async ({bonnet,stations})=>{
+  const counts=await page.evaluate(async ({bonnet,stations,lane})=>{
     const {scene,camera,auto,renderer}=lab.world
     const {device}=renderer.backend
     const {shell}=auto.dash
@@ -48,7 +51,7 @@ try{
       for(const shot of [{cockpit:true},bonnet]){
         for(let i=0;i<6;i++){
           const s=base+i
-          const state={s,offset:-1.63,travel:s,time:s/18,speed:18,color:i%2,open:!!(i%2),
+          const state={s,offset:lane,travel:s,time:s/18,speed:18,color:i%2,open:!!(i%2),
             roll:i%2?.033:-.033,bob:(i-2)*.003,steer:(i-2)*.091,nod:(2-i)*.004}
           await lab.render(state,shot,1/24,i===0,i===0)
           const save=scene.onBeforeRender
@@ -86,7 +89,7 @@ try{
       }
     }
     return rows
-  },{bonnet,stations:(process.env.POSITIONS||'305,7215,13900,17712,24825,28835').split(',').map(Number)})
+  },{bonnet,lane:LANE,stations:(process.env.POSITIONS||'305,7215,13900,17712,24825,28835').split(',').map(Number)})
   console.table(counts)
   assert.equal(errors.length,0,errors[0])
   for(const row of counts){

@@ -36,7 +36,7 @@ npm run preview -- --host 127.0.0.1 --strictPort
 
 Open [the local preview](http://localhost:4180/). The repository includes all driving assets and music. For live development use `npm run dev` and [port 4178](http://localhost:4178/).
 
-The car starts in the right lane in Scenic Cruise with a changing camera. Use **C** to pick a fixed view. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
+Scenic Cruise starts in the right lane. The full intro leaves you in Driver view. Skip it to start in Cinema, which changes cameras as you travel. Press **C** to change views. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
 
 | Control | Action |
 | --- | --- |

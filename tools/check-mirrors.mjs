@@ -1,6 +1,8 @@
 // Compare the mirrors in a loaded game to a second draw of each exposure
 // using exactly the same visibility lists. Read each RGBA16F attachment before the main lens.
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 import assert from 'node:assert/strict'
 const {URL_BASE='http://localhost:4178/'}=process.env
 const browser=await chromium.launch({channel:'chrome'})
@@ -8,12 +10,13 @@ try{
   const page=await browser.newPage({viewport:{width:1920,height:1080}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  await watchGPU(page)
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
   await page.routeWebSocket(/./,()=>{})
   await page.goto(URL_BASE+'?lab&w=1920&h=1080')
   await page.waitForFunction(()=>!!window.ready,null,{timeout:90000})
   await page.evaluate(()=>window.ready)
-  const result=await page.evaluate(async()=>{
+  const result=await page.evaluate(async lane=>{
     const {auto,renderer}=lab.world
     const {device}=renderer.backend
     const dash=auto.dash
@@ -68,7 +71,7 @@ try{
       for(let i=0;i<17;i++){
         const s=station+.75*i
         drawn=null
-        await lab.render({s,time:s/18,travel:s,offset:-1.63,speed:18,open:false,color:0},{cockpit:true},1/24,!i,!i)
+        await lab.render({s,time:s/18,travel:s,offset:lane,speed:18,open:false,color:0},{cockpit:true},1/24,!i,!i)
         if(!drawn)throw Error('No mirror at '+s)
         const frame=await Promise.all(buffers.map(async({buffer})=>{
           await buffer.mapAsync(GPUMapMode.READ)
@@ -95,7 +98,7 @@ try{
       }
     }
     return records
-  })
+  },LANE)
   assert.deepEqual(errors,[])
   for(const row of result){
     assert.ok(row.lit>0&&row.wrong===0,JSON.stringify(row))

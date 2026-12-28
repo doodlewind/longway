@@ -1,4 +1,6 @@
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 import {angles,trip} from './angles.mjs'
 import fs from 'node:fs'
 const width=+(process.env.W||1920),height=Math.round(width*9/16),n=+(process.env.N||15)
@@ -7,6 +9,7 @@ const dir='.cache/passes/'+(process.env.PASS||'live')
 fs.mkdirSync(dir,{recursive:true})
 try{
   const page=await browser.newPage({viewport:{width,height}})
+  await watchGPU(page)
   await page.routeWebSocket(/./,()=>{})
   let errors=0
   page.on('console',m=>{if(m.type()==='error')errors++;if(m.type()!=='debug'&&errors<10)console.log(m.type(),m.text().slice(0,1800))})
@@ -14,12 +17,11 @@ try{
   await page.goto((process.env.URL_BASE||'http://localhost:4178/')+'?lab&w='+width+'&h='+height+'&quality='+(process.env.QUALITY||'high'))
   await page.waitForFunction(()=>window.ready!=null,null,{timeout:60000})
   await page.evaluate(()=>window.ready)
-  await page.evaluate(async()=>{
+  await page.evaluate(async lane=>{
     const {device}=lab.world.renderer.backend
     console.log(device.adapterInfo?.architecture,...device.features)
-    device.lost.then(e=>console.error('Device lost',e.message))
     window.times=[]
-    window.run=async({s,n,shot={},speed=18,color=0,open=false,offset=1.63,
+    window.run=async({s,n,shot={},speed=18,color=0,open=false,offset=lane,
       wheel=0,rpm,brake=0,lamps,scale=1,shutter=1,name,capture=true})=>{
       const dt=1/24
       const start=performance.now()
@@ -47,7 +49,7 @@ try{
       window.times.push({name,took,steps})
       return url
     }
-  })
+  },LANE)
   const list=[...angles,...trip]
   let shots=process.env.SHOTS?JSON.parse(process.env.SHOTS):
     process.argv.includes('--sampling')?(await import('./sampling-study.mjs')).samplingShots:

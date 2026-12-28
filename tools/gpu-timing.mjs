@@ -1,6 +1,8 @@
 // Development-only profiling. Add timestamp queries to the assembled WebGPU
 // frame, including the render and compute passes submitted internally by Three.
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
+import {LANE} from '../src/route.js'
 import fs from 'node:fs'
 
 const {W=1920,N=24,NAME='gpu',URL_BASE='http://localhost:4178/',POSITIONS='6949,7520,8200,305,17220',DRIVER='1',QUALITY='high',SKIP='',SCALE='1'}=process.env
@@ -10,12 +12,13 @@ try{
   const p=await browser.newPage({viewport:{width,height}})
   const errors=[]
   await p.routeWebSocket(/./,()=>{})
+  await watchGPU(p)
   p.on('console',m=>{if(m.type()==='error')errors.push(m.text());if(m.type()!=='debug'&&errors.length<5)console.log(m.type(),m.text().slice(0,680))})
   p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,460))})
   await p.goto(URL_BASE+'?lab&w='+width+'&h='+height+'&quality='+QUALITY)
   await p.waitForFunction(()=>window.ready!==undefined)
   await p.evaluate(()=>window.ready)
-  await p.evaluate(({omit,scale})=>{
+  await p.evaluate(({omit,scale,lane})=>{
     const {world}=lab
     const {device}=world.renderer.backend
     if(!device.features.has('timestamp-query'))throw new Error('GPU timestamps unavailable')
@@ -53,7 +56,7 @@ try{
       const rows=[]
       for(let i=-7;i<n;i++){
         const station=s+.75*i
-        const state={s:station,speed:18,travel:station,time:station/18,offset:-1.63,color:0,open:false}
+        const state={s:station,speed:18,travel:station,time:station/18,offset:lane,color:0,open:false}
         trail=[];enabled=i>=0
         const promise=lab.render(state,{cockpit:driver},1/24,i===-7,i===-7)
         enabled=false
@@ -83,7 +86,7 @@ try{
       }
       return rows
     }
-  },{omit:SKIP.split(','),scale:+SCALE})
+  },{lane:LANE,omit:SKIP.split(','),scale:+SCALE})
   const table={}
   for(const pos of POSITIONS.split(',')){
     const data=await p.evaluate(o=>probeTime(o),{s:+pos,driver:+DRIVER>0,n:+N})

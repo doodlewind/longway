@@ -20,9 +20,12 @@ npm test
 URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
 PHONE=1 URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
 WEBKIT=1 URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
+WEBKIT=1 PHONE= URL_BASE=http://127.0.0.1:4180/ node tools/check-encounters.mjs
 ```
 
 The browser checks use local Chrome and Playwright WebKit. Each takes a full stop, a real-time wait for the kea, a replay, a crossing and two passes. They test the physical dash targets, the switch in Settings and the sounds reaching Web Audio. The phone checks rotate the viewport. Chrome also tests a second thumb on the horn while braking. Screenshots go to `.cache/encounters/check/` unless you set `OUT`.
+
+Each visitor loads on approach. The renderer prepares shaders for both the main camera and reflections while the model is off screen. The browser checks count all three models and fail if a visitor needs a new synchronous pipeline during the shot.
 
 The 1984 check samples the displayed picture in both orientations on touchscreens. At least 98% of the samples must belong to the eight-bit palette. This catches smoothing when a browser stretches the Low quality canvas to fill a high-density screen. Replay should restore normal scaling for the film, then bring back the sharp pixels until you retune.
 
