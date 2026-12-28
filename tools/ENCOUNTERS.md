@@ -1,13 +1,13 @@
 # Along the road
 
-Spoilers for the development build of Endless Road. For a solo drive, switch **Roadside encounters** off in Settings. That preference survives a reload. The hidden station is always a manual choice.
+Spoilers for Endless Road. For a solo drive, switch **Roadside encounters** off in Settings. That preference survives a reload. The hidden station is always a manual choice.
 
 ## Short drives
 
 Run `npm run build` and `npm run preview` from the project root. Each link starts a normal drive shortly before the action. The first lap has one crossing and one meeting. They can move to other bends on later laps.
 
-* [Overlook](http://localhost:4180/?intro=0&s=6280&view=0) · Open the Targa roof with **G**. Press **R** for sustained manual control, hold **S** to a complete stop outside a tunnel and wait about 20 seconds. Cinema moves in to see a kea settle on the rack, test the leather twice and look up. Tap **W** to send it flying. Closing the roof or rolling away works too. **R** returns you to cruise.
-* [Radio](http://localhost:4180/?intro=0&s=6400&view=1) · Press **N** once past *Afterglow*. On a fresh drive, **Shift + N** takes you from *First Light* to *Afterglow* in one step. The next detent plays *First Light · 1984* on a loop and changes the picture across all six cameras. **N** or **Shift + N** returns to the regular band. Pausing the music leaves the dial where you set it. In Driver view tap the left or right side of the radio scale to tune.
+* [Overlook](http://localhost:4180/?intro=0&s=6280&view=0) · Open the Targa roof with **G**. Press **R** for sustained manual control, hold **S** to a complete stop outside a tunnel and wait about 20 seconds. Cinema moves in to see a kea land on the rear rail, pull the cream case’s leather strap twice and look up. Tap **W** to send it flying. Closing the roof or rolling away works too. **R** returns you to cruise.
+* [Radio](http://localhost:4180/?intro=0&s=6400&view=1) · Press **N** once past *Afterglow*. On a fresh drive, **Shift + N** takes you from *First Light* to *Afterglow* in one step. The next detent plays *First Light · 1984* on a loop and changes the picture across all seven cameras. **N** or **Shift + N** returns to the regular band. Pausing the music leaves the dial where you set it. In Driver view tap the left or right side of the radio scale to tune.
 * [Lakeside](http://localhost:4180/?intro=0&s=8704&view=0) · Flash the approaching 911 with **L** before it draws level. The driver answers with a flash and a wave. Stay quiet on a second trip to see the caption. Facing away throughout the approach skips the reminder.
 * [Valley bend](http://localhost:4180/?intro=0&s=2015&view=0) · Let the car yield. Press **B** as the sheep cross. The closest one stops to look at you for two seconds. Repeated honks won't keep it there. Cruise continues once the last sheep clears the road. Manual driving keeps its manual setting.
 

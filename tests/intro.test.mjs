@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {PerspectiveCamera,Vector3} from 'three/webgpu'
+import {Euler,PerspectiveCamera,Vector3} from 'three/webgpu'
 import {Director,driverView} from '../src/director.js'
 import {frameCar} from '../src/lens.js'
 import {Drive} from '../src/drive.js'
+import {frame,LANE} from '../src/route.js'
+import {stance} from '../src/stance.js'
+import {sealHeight} from '../src/road-profile.js'
 import {wakeClock} from '../src/intro/clock.js'
 import {atRest,parked,take} from '../src/intro/take.js'
 import {layout as meters,dialSeat,instrumentPod,warningLamps} from '../src/instruments.js'
@@ -15,7 +18,7 @@ import {handset,lock} from '../src/intro/grasp.js'
 import {targa} from '../src/intro/targa.js'
 import {landscape} from '../src/intro/valley.js'
 import {stride,surface} from '../src/intro/mesh.js'
-import {focus,project,pixels,road,shot,station} from '../src/intro/bend.js'
+import {carPoint,focus,project,pixels,road,shot,station} from '../src/intro/bend.js'
 import {advanceTitle,chapter,projectTitle,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,nextTitleDeadline,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
 
 const near=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
@@ -242,6 +245,32 @@ test('The low poly Targa has true flat faces. Later mesh batches keep the luggag
     const lens=pixels(900*aspect,900)
     const [x,y]=project(road(100,0),lens)
     assert.ok(x>0&&x<900*aspect&&y>0&&y<900)
+  }
+})
+
+test('The live cut keeps the historic tyre contacts, centre stripe and road edges in the same pixels',()=>{
+  const {state:v}=new Drive(station)
+  assert.equal(v.offset,LANE)
+  const r=frame(station),plane=stance(r,v.offset)
+  const body=new Euler(plane.pitch,plane.yaw,plane.bank,'YXZ')
+  const axle=new Vector3(r.x+v.offset,plane.base,-v.s)
+  for(const aspect of [390/844,16/9]){
+    const height=1080,width=height*aspect
+    const live=new PerspectiveCamera(45,aspect,.05,41000)
+    frameCar(live,v,shot(aspect))
+    function check(historic,p){
+      const [x,y]=project(historic,pixels(width,height))
+      p.project(live)
+      near(x,(1+p.x)*width/2)
+      near(y,(1-p.y)*height/2)
+    }
+    for(const x of [-.67,.67])for(const z of [-1.13,1.13]){
+      check(carPoint(x,0,z),new Vector3(x,0,z).applyEuler(body).add(axle))
+    }
+    for(const d of [0,20,70])for(const x of [-3.25,0,3.25]){
+      const at=frame(station+d)
+      check(road(d,x),new Vector3(at.x+x,at.h+sealHeight(x),-station-d))
+    }
   }
 })
 

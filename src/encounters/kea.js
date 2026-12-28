@@ -162,7 +162,7 @@ export function create({auto,light}){
     const land=sin(19*t)*exp(-6*t)
     const crouch=land*.026+band(0,.075,.11,.19,flight)*.017
     const wingbeat=TAU*(3.34*age+flight*.81)+.48
-    const spread=max(smooth(0,.28,inAir),smooth(.044,.245,flight))
+    const spread=max(smooth(0,.28,inAir),smooth(.112,.318,flight))
     const flutter=sin(wingbeat)*spread
     root.position.copy(perch)
     root.position.x+=inAir**1.42*3.3
@@ -181,7 +181,7 @@ export function create({auto,light}){
     const look=mix(-.33+.70*glance-.053*sin(age*2.3),.17+.27*glance,study)
     const pitch=.17+.056*sin(age*3.18)+.23*glance-.14*spread-.087*study
     head.rotation.set(.067*sin(age*3)+.27*study,.061*spread+mix(look,-.93-.11*tug,contact),
-      mix(pitch,-.139+.165*tug,contact),'YXZ')
+      mix(pitch,-.24+.165*tug,contact),'YXZ')
     head.position.set(-.066-.026*spread-.012*study,.221-crouch+bob*1.35-.041*spread-.012*glance,.008+.011*study)
     const aim=pull(tug)
     if(contact){
