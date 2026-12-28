@@ -1,0 +1,259 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {PerspectiveCamera,Vector3} from 'three/webgpu'
+import {Director,driverView} from '../src/director.js'
+import {frameCar} from '../src/lens.js'
+import {Drive} from '../src/drive.js'
+import {atRest,parked} from '../src/intro/take.js'
+import {warningLamps} from '../src/instruments.js'
+import {activeArea} from '../src/intro/phone.js'
+import {layout} from '../src/intro/phone-strip.js'
+import {reveal,starter} from '../src/intro/reveal.js'
+import {handset,lock} from '../src/intro/grasp.js'
+import {targa} from '../src/intro/targa.js'
+import {landscape} from '../src/intro/valley.js'
+import {stride,surface} from '../src/intro/mesh.js'
+import {focus,project,pixels,road,shot} from '../src/intro/bend.js'
+import {advanceTitle,chapter,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
+
+const near=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
+const aspects=[.42,390/844,9/16,1,4/3,16/9,21/9]
+const pose=(t,aspect=16/9,state={})=>{
+  const view=reveal(state,t,aspect)
+  return {...state,view}
+}
+
+test('The first exposure is a bare dot. Every historical and modern caption has a clear interval',()=>{
+  assert.equal(eras.length,7)
+  assert.equal(glass.length,5)
+  assert.equal(caption(0).opacity,0)
+  assert.equal(caption(2).opacity,0)
+  assert.equal(new Set(captions.map(c=>c.title)).size,12)
+  for(const [index,card] of captions.entries()){
+    const peak=caption((card.ink??card.at)+1)
+    assert.equal(peak.index,index)
+    assert.ok(peak.title.length<=20)
+    assert.equal(peak.opacity,1)
+    assert.equal(caption((captions[index+1]?.at??pullback)-.05).opacity,0)
+    if(index>=eras.length)assert.equal(peak.number,index-eras.length+1)
+  }
+  assert.equal(caption(pullback).opacity,0)
+  assert.equal(caption(length).opacity,0)
+  assert.ok(length>=120&&length<=180)
+})
+
+test('A released queue slot can recover one late frame without building a backlog',()=>{
+  const t=modern+3,dt=1/fps
+  near(nextExposure(t,t-dt,1),t)
+  near(nextExposure(t+.24*dt,t-2*dt,1),t-dt)
+  near(nextExposure(t+.91*dt,t-2*dt,1),t)
+  near(nextExposure(t+.91*dt,t-2*dt,0),t-dt)
+  near(nextExposure(t,t-3*dt,0),t)
+  near(nextExposure(t,t,0),t)
+})
+
+test('The five detents are on exact film frames and each optical pull settles before its caption fades',()=>{
+  for(const [i,{at}] of glass.entries()){
+    assert.equal(layer(at-1/fps),i)
+    assert.equal(layer(liveFrame(at)),i+1)
+    assert.equal(snap(at-.2).blur,0)
+    assert.equal(snap(at).blur,1)
+    assert.ok(snap(at).zoom>1&&snap(at).zoom<1.03)
+    assert.ok(snap(at+.23).zoom<1)
+    assert.deepEqual(snap(at+.5),{zoom:1,blur:0})
+  }
+})
+
+test('A stalled download keeps the historic drive alive and never reveals an unprepared world',()=>{
+  for(let percent=0;percent<=100;percent++){
+    const t=playhead(length,percent)
+    assert.ok(t>=41&&t<modern-.17)
+    assert.ok(t>=playhead(length,percent-1))
+    assert.equal(playhead(14,percent),14)
+  }
+  assert.equal(playhead(length,100,true),modern)
+  for(const refresh of [24,30,50,60,90,120,144]){
+    const frames=new Set()
+    for(let i=0;i<(length-modern)*refresh;i++)frames.add(liveFrame(modern+i/refresh))
+    assert.equal(frames.size,(length-modern)*24,'refresh '+refresh)
+  }
+})
+
+test('A stalled display cannot consume an era or let the worker cut ahead of its caption',()=>{
+  let t=0
+  const durations=new Map()
+  while(t<modern){
+    const era=chapter(t)
+    const previous=t
+    const missed=t>=73.86&&t<73.9
+    t=advanceTitle(t,missed?12.36:1/60,100,true,true)
+    assert.ok(t>previous&&t-previous<.2)
+    const horizon=projectionLimit(previous,100,true)
+    assert.equal(chapter(horizon),era)
+    const card=caption(t)
+    if(card.opacity>.9)durations.set(card.title,(durations.get(card.title)||0)+1/60)
+  }
+  for(const {title} of eras)assert.ok(durations.get(title)>=6,title)
+  assert.equal(advanceTitle(109,21,100,false,false),109)
+  assert.equal(advanceTitle(modern-.33,4,100,true,false),modern-.33)
+  assert.equal(projectionLimit(40.9,0,false),41)
+})
+
+test('First visits, saved views, motion preferences and explicit replay have separate routes',()=>{
+  const show=(query,reduced=false)=>wantsIntro(new URLSearchParams(query),reduced)
+  assert.ok(show('')&&show('quality=low'))
+  assert.ok(!show('',true)&&show('intro=1',true))
+  for(const q of ['s=7602','view=2','paused','clean','debug','intro=0'])assert.equal(show(q),false)
+  assert.ok(show('rehearse',true))
+})
+
+function bytes(name){
+  const data=readFileSync(new URL('../src/intro/'+name+'.bin',import.meta.url))
+  return data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength)
+}
+test('The low poly Targa has true flat faces. Later mesh batches keep the luggage and the same chase framing',()=>{
+  const coach=bytes('touring'),atlas=bytes('divide')
+  const cars=[3,4,5,6].map(i=>targa(i,coach))
+  assert.ok(cars[0].triangles>=185&&cars[0].triangles<=240)
+  assert.ok(cars[1].triangles>cars[0].triangles*2&&cars[2].triangles>8000)
+  const flat=cars[0].bytes()
+  for(let i=0;i<flat.length;i+=3*stride){
+    for(const n of [stride,2*stride])assert.deepEqual(flat.slice(i+3,i+10),flat.slice(i+n+3,i+n+10))
+  }
+  const lens=pixels(1920,1080)
+  for(let i=0;i<4;i++){
+    const car=cars[i].bytes()
+    const appearances=new Set()
+    const xs=[],ys=[]
+    for(let k=0;k<car.length;k+=stride){
+      appearances.add(car[k+9])
+      const [x,y]=project(car.subarray(k,k+3),lens)
+      xs.push(x);ys.push(y)
+    }
+    for(const m of ['paint','tyre','chrome','tail','hide','glass'])assert.ok(appearances.has(surface[m]))
+    assert.ok(Math.abs((Math.min(...xs)+Math.max(...xs))/3840-.427)<.025)
+    assert.ok(Math.abs(Math.min(...ys)/1080-.55)<.024)
+    const land=landscape(3+i,atlas)
+    assert.ok(land.triangles>400)
+    assert.ok(land.values.every(Number.isFinite))
+  }
+  for(const aspect of aspects){
+    const {fov}=shot(aspect)
+    near(.5/Math.tan(fov*Math.PI/360),focus(aspect))
+    const lens=pixels(900*aspect,900)
+    const [x,y]=project(road(100,0),lens)
+    assert.ok(x>0&&x<900*aspect&&y>0&&y<900)
+  }
+})
+
+test('The cut gives a stationary car the final gauge reading without moving its steering or camera',()=>{
+  const drive=new Drive(parked)
+  const v=drive.state
+  v.cockpit=true
+  v.wheel=.078
+  assert.equal(atRest(drive,length),v)
+  assert.equal(v.time,length)
+  assert.equal(v.speed,0)
+  assert.equal(v.s,parked)
+  assert.equal(v.cockpit,true)
+  assert.equal(v.wheel,.078)
+  assert.equal(v.rpm,starter(length-pullback).rpm)
+  assert.ok(v.cruise)
+  drive.tick(.2)
+  assert.ok(v.rpm>0)
+})
+test('The drive owns gear selection and receives the time already spent starting on screen',()=>{
+  const car={
+    state:{},get gear(){return this.state.gear},
+    ignite(){this.state.gear=0;this.state.ignition=0;this.state.rpm=0}
+  }
+  const incoming=atRest(car,pullback)
+  assert.equal(incoming.ignition,0)
+  assert.equal(incoming.rpm,0)
+  const outgoing=atRest(car,length)
+  assert.equal(outgoing.ignition,length-pullback-contacts.crank)
+  assert.equal(car.gear,0)
+  assert.ok(outgoing.rpm>0)
+})
+test('The handset starts at optical fill, retreats into the cabin and leaves the normal driver lens',()=>{
+  for(const aspect of aspects){
+    const {intro,view}=pose(0,aspect)
+    const {device}=intro
+    const ray=device.centre.clone().sub(new Vector3(view.side,view.height,view.back))
+    const local=ray.clone().applyQuaternion(view.gaze.clone().invert())
+    near(local.x,0)
+    near(local.y,0)
+    near(view.gaze.angleTo(device.axes),0)
+    near(-2*local.z*Math.tan(Math.PI*view.fov/360),Math.min(handset.height,handset.width/aspect)*handset.crop)
+    assert.ok(activeArea(view,1080,26)>activeArea(pose(2.9,aspect).view,1080,26))
+    const key=pose(6,aspect).view
+    const location=lock.centre.clone().sub(new Vector3(key.side,key.height,key.back)).applyQuaternion(key.gaze.clone().invert())
+    assert.ok(location.z<0&&Math.hypot(location.x,location.y)<.006)
+    const final=pose(length-pullback,aspect)
+    assert.equal(final.intro.device,null)
+    assert.equal(final.intro.leftHand,undefined)
+    assert.deepEqual(final.view,driverView(aspect))
+  }
+})
+
+test('The final head movement and the driving camera project the same image on wide and narrow screens',()=>{
+  for(const aspect of aspects)for(const shift of [undefined,0,.5,1]){
+    const state=atRest(new Drive(parked),length)
+    state.shift=shift
+    const live=new Director(2).frame(state,0,aspect).shot
+    assert.ok(live.fov<=86,`Driver lens at ${aspect} with phase ${shift}`)
+    const eye=shot=>{
+      const camera=new PerspectiveCamera(60,aspect)
+      frameCar(camera,state,shot)
+      return camera
+    }
+    const reference=eye(live)
+    if(shift!=null)assert.deepEqual(driverView(aspect,state),driverView(aspect,{shift:1}))
+    for(const t of [13.7-1e-6,13.7,length-pullback]){
+      const camera=eye(pose(t,aspect,{shift}).view)
+      near(camera.position.distanceTo(reference.position),0)
+      near(camera.quaternion.angleTo(reference.quaternion),0)
+      assert.ok(camera.projectionMatrix.equals(reference.projectionMatrix))
+    }
+  }
+})
+
+test('The moving phone cache fits its device budget with no overlap or offscreen pixels',()=>{
+  for(const [units,height,mib] of [[26,1080,96],[15,844,26],[26,2160,96],[15,1920,26]]){
+    for(const aspect of aspects){
+      const sizes=[]
+      for(let i=0;i<fps*(length-pullback);i++){
+        const {intro,view}=pose(i/fps,aspect)
+        if(!intro.device?.power)break
+        sizes.push(activeArea(view,height))
+      }
+      const limit=mib*1024*1024
+      const {frames,bytes}=layout(sizes,limit,units)
+      assert.equal(frames.length,86)
+      assert.ok(bytes<=limit)
+      assert.ok(frames[0].size>frames.at(-1).size)
+      let address=0
+      for(const [i,{offset,size}] of frames.entries()){
+        assert.equal(offset,address)
+        assert.ok(size>0&&size<=sizes[i]&&size<=units)
+        address+=72*size*34*size
+      }
+      assert.equal(bytes,address*4)
+    }
+  }
+})
+
+test('The key turns in sequence, the barrel springs back and warning lamps extinguish independently',()=>{
+  const {touch,unlock,ignition,crank,fire,release}=contacts
+  const angles=[touch,unlock,ignition,crank].map(t=>starter(t).angle)
+  assert.ok(angles.every((v,i)=>!i||v<angles[i-1]))
+  assert.ok(starter(release).angle>starter(crank).angle)
+  near(starter(ignition+.1).angle,starter(14).angle)
+  assert.deepEqual(warningLamps({}),[0,0,0])
+  assert.deepEqual(warningLamps(pose(ignition-.01)),[0,0,0])
+  assert.deepEqual(warningLamps(pose(ignition+.02)),[1,1,1])
+  assert.deepEqual(warningLamps(pose(fire+.4)),[0,1,1])
+  assert.deepEqual(warningLamps(pose(fire+1)),[0,0,1])
+  assert.deepEqual(warningLamps(pose(15)),[0,0,0])
+})

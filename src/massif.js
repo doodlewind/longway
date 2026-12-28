@@ -27,7 +27,7 @@ fn seaMist(p:vec3f,eye:vec3f,sun:vec3f,gold:f32,h:f32,lut:texture_2d<f32>,sm:sam
 }`,[clearAir])
 const shade=wgslFn(`
 fn granite(p:vec3f,eye:vec3f,sun:vec3f,radiance:vec3f,gold:f32,chart:f32,nrm:vec3f,mask:vec3f,occluder:f32,fine:vec3f,veins:vec3f,textureN:vec3f,weather:vec3f,rockN:vec3f,breakup:vec3f,scrub:vec3f,land:vec3f,ortho:vec3f,chips:vec3f,leaves:vec3f,bank:vec3f,shoal:vec3f,runoff:vec3f,
-  bars:vec4f,courses:f32,silt:vec3f,braid:vec3f,canopy:f32)->vec3f{
+  bars:vec4f,courses:f32,silt:vec3f,braid:vec3f,canopy:f32,atmosphere:f32)->vec3f{
   let xz=nrm.rg*2.-1.;
   let base=vec3f(xz.x,sqrt(max(.002,1.-dot(xz,xz))),xz.y);
   let z=dot(fine,vec3f(.35,.46,.19));
@@ -432,7 +432,7 @@ fn granite(p:vec3f,eye:vec3f,sun:vec3f,radiance:vec3f,gold:f32,chart:f32,nrm:vec
   // The shallow wash and damp littoral continue under the survey.
   // Above the first bench its actual scree and scrub take precedence.
   let shore=mix(delta,developed,moraine*smoothstep(4.32,19.,p.y));
-  return aerial(shore,p,eye,sun,gold);
+  return mix(shore,aerial(shore,p,eye,sun,gold),atmosphere);
 }`,[air,alluvium])
 // Relief nodes at 7–56 m, with 7 m slope and ice samples. The
 // longitudinal border wraps through a coastal saddle, behind the next range.
@@ -476,7 +476,7 @@ export function massif(scene,assets,l,renderer){
     tri(assets.scree,429/LENGTH),tri(assets.pasture,282/LENGTH),
     tri(assets.talus,145/LENGTH),tri(assets.talus,63/LENGTH),
     packed?wash.rga:wash.rgb,
-    bed.bars,bed.channels,bed.broad,bed.braid,scrub.shade)
+    bed.bars,bed.channels,bed.broad,bed.braid,scrub.shade,l.aerial)
   const main=compact(scene,renderer,assets.massif,mat,l,false,assets.sight,scrub.field)
   const peaks=compact(scene,renderer,assets.needles,limestone(assets,l),l,true)
   main.parts=[main.mesh,peaks.mesh]

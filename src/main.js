@@ -1,8 +1,16 @@
 import {loader} from './loader.js'
 import {WebGPUUnavailable} from './graphics.js'
+import loadingCSS from './loading.css?inline'
+import filmCSS from './intro/screening.css?inline'
+
+// The white leader is complete in the first kilobytes of HTML. Keep
+// later styles with the loader so a cold CSS request cannot block it.
+const styles=document.createElement('style')
+styles.textContent=loadingCSS+'\n'+filmCSS
+document.head.append(styles)
 
 const params=new URLSearchParams(location.search)
-const canvas=document.querySelector('canvas')
+const canvas=document.querySelector('#road')
 async function main(){
   const width=+params.get('w')||1920,height=+params.get('h')||1080
   if(params.has('film')){

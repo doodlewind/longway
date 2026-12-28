@@ -6,11 +6,17 @@ A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 T
 
 [Play Endless Road](https://endlessroad-alps.vercel.app/) · [Browse the gallery](REVIEW.md) · [Credits](public/CREDITS.txt)
 
+[v2 picture sequence](film/evolution.jpg) · [Inside the Targa](film/reveal.jpg) · [Body study](film/studio.jpg)
+
 ## Take the wheel
 
-Use a browser with WebGPU and hardware acceleration. Desktop Chrome is recommended. While the road loads, tap the photographs, swipe across the landscape or use the left and right arrow keys to browse the five route notes. Browsing keeps your starting point intact. Pick a picture quality at any time. Phones and tablets start on Low unless you have saved a preference or set one in the URL.
+Use a browser with WebGPU and hardware acceleration. Desktop Chrome is recommended. Phones and tablets start on Low unless you have saved a preference or set one in the URL.
 
-The radio starts when the browser allows it. Tap **Listen while loading** if it needs a gesture. The same song continues into the drive as the road and engine fade in. Tap the song to pause or use the next-track button to change it.
+In the **v2 development build**, the opening film follows the same lakeside bend from a single white point to the full Southern Alps. It runs for two and a half minutes while the drive loads. Tap **Sound on/off** or press **M** for sound if the browser needs a gesture. As soon as the car and road are ready, choose **Skip intro** or press Space, Enter or Escape. Watching through the end starts you in the driver's seat beside Lake Pūkaki. Skipping takes you to the start of the trip in Tasman Valley.
+
+Use **Replay intro** in Settings or press **I** during a drive. The car waits at the same position, with the same camera and pause state, until you skip or finish the film. A direct link to a camera or location and the system's reduced-motion setting open the illustrated route notes instead. You can also set `?intro=0` or `?intro=1` explicitly.
+
+The radio plays when you enter the drive if sound is enabled. Tap the song to pause or use the next-track button to change it. During the route notes, tap **Listen while loading** to start the radio early.
 
 On a touchscreen, **drag left or right to steer, up to accelerate and down to brake**. Combine directions in a single drag. Lift your finger to let Scenic Cruise take over, or tap the steering wheel for sustained manual control. The guide fades away as you drive. Tap the road to reveal the controls and tap **?** for the guide. The camera changes your view, the speaker toggles sound, and the waves pause the radio. Tap a dot or drag along the route to change location.
 
@@ -24,7 +30,7 @@ npm run preview -- --host 127.0.0.1 --strictPort
 
 Open [the local preview](http://localhost:4180/). The repository includes all driving assets and music. For live development use `npm run dev` and [port 4178](http://localhost:4178/).
 
-The car starts in Scenic Cruise with a changing camera. Use **C** to pick a fixed view. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
+The car starts in Scenic Cruise. Cinema view changes the camera automatically. Use **C** to pick a fixed view. Toggle sound with **M**. The controls fade when left alone. Move the pointer to bring them back. Settings include Light Ivory 6804, Sand Beige 6807, three graphics presets and independent master, road and radio volume.
 
 | Control | Action |
 | --- | --- |
@@ -33,6 +39,7 @@ The car starts in Scenic Cruise with a changing camera. Use **C** to pick a fixe
 | R | Toggle Scenic Cruise and sustained manual driving |
 | C | Cycle Cinema, Chase, Driver, Bonnet, Touring and Portrait |
 | G | Open or close the Targa roof |
+| I | Replay the opening film |
 | Space or P | Pause and resume |
 | [ and ] | Go to the previous or next chapter |
 | M, J, N | Toggle sound, toggle the radio, skip a track |
@@ -57,7 +64,7 @@ The URL accepts `s` in metres, `view` from 0 to 5 in camera order, and `quality=
 
 ## Startup and repeat visits
 
-The first half of the meter tracks the scene files by byte count and completed decodes. Music loads independently. During the second half the engine prepares textures, builds the scene, streams terrain and warms the reflection probes, mirrors and shaders for five views. The meter reaches 100% after the opening frame finishes. The time estimate combines observed transfer speed with the last warmup duration for the selected preset, then adjusts to the current pace. Long stretches without progress show elapsed time instead.
+The first half of the loading meter tracks the scene files by byte count and completed decodes. Music loads independently. During the second half the renderer prepares textures, builds the scene, streams terrain and warms the reflection probes, mirrors and shaders for five views. The meter reaches 100% after the opening frame finishes. The route notes' time estimate combines observed transfer speed with the last warmup duration for the selected preset, then adjusts to the current pace. Long stretches without progress show elapsed time instead.
 
 Production builds fingerprint each file in `public/{terrain,models,textures,sound}`, the smaller mobile variants and the cover. Vercel serves these files and Vite's hashed bundles with one year of immutable caching. The HTML revalidates on each visit. The game also keeps successfully decoded media in Cache Storage and drops obsolete versions. If storage is unavailable it falls back to HTTP caching. No service worker intercepts navigation or scripts. A repeat visit still prepares the GPU and terrain.
 
@@ -67,12 +74,15 @@ Both renderers share the same world, lenses and film development. The offline pa
 
 Phones and tablets share one set of compact textures across quality changes. The build resizes the largest maps before download. Mobile Low, Medium and High target up to 0.54, 0.90 and 1.44 million display pixels respectively. Higher presets also increase shadow, reflection and cloud detail. The game lets outstanding frames finish before resizing. If the graphics device disconnects, **Resume in Low quality** restarts at the same point on the road. If a tab closes unexpectedly while applying High, the next load in that tab tries Low.
 
+See [the opening film](tools/INTRO.md) for the timeline, camera and grip controls, capture commands and verification steps. The [Targa study](tools/coachwork/README.md) documents the body dimensions and photo comparisons.
+
 Run `npm test` for the deterministic tests. The browser checks need the development server at port 4178 and an installed copy of Chrome. Run GPU benchmarks one at a time. Use the preview build at 4180 for performance measurements.
 
 ```sh
 # Against a production build on a separate preview port, run in two terminals
 npx vite preview --host 127.0.0.1 --port 4192 --strictPort
 node tools/check-loader.mjs
+URL_BASE=http://127.0.0.1:4192/ node tools/check-intro.mjs --watch
 ONLY=mobile THROTTLE=3 node tools/check-loader.mjs  # 3 MB/s with 70 ms delay
 WEBKIT=1 node tools/check-loader.mjs  # optional, requires Playwright WebKit with WebGPU
 node tools/check-touch.mjs           # mobile gestures, High, rotation and device recovery

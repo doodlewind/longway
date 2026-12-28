@@ -8,6 +8,8 @@ import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime,dimensions} from './realtime.js'
 import {mobile} from './picture.js'
+import {atRest,take} from './intro/take.js'
+import {screening} from './intro/screening.js'
 import {compileView} from './gpu.js'
 import {offerRestart} from './graphics.js'
 
@@ -34,7 +36,7 @@ export async function game(canvas,params,loading){
   const locations=[
     [24286,opening],[17712,opening],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true}]]
   const stations=[...locations.map(([s])=>s),v.s]
-  let controls,ticker,timer,resizeTimer,stopped=false
+  let controls,ticker,timer,resizeTimer,stopped=false,repeat
   function halt(){
     stopped=true
     app.started=false
@@ -43,6 +45,7 @@ export async function game(canvas,params,loading){
     clearTimeout(resizeTimer)
     ticker?.terminate()
     controls?.dispose()
+    repeat?.close()
     app.rt?.world.renderer.setAnimationLoop(null)
     sound.pause(true)
   }
@@ -78,14 +81,14 @@ export async function game(canvas,params,loading){
       Atomics.notify(clock,0)
       clock=null
     }
-    const active=!document.hidden&&!app.paused
+    const active=app.started&&!document.hidden&&!app.paused
     if(active&&crossOriginIsolated)clock=new Int32Array(new SharedArrayBuffer(4))
     ticker.postMessage(clock||active)
   }
   let startupError
   const fail=e=>{
     if(stopped)return
-    if(!app.started){
+    if(loading&&!app.started&&!repeat){
       startupError??=e
       return
     }
@@ -229,6 +232,7 @@ export async function game(canvas,params,loading){
         ui.notice(v.cruise?'Scenic Cruise':'Manual driving','steering')
         redraw();break
       case 'KeyC':camera();break
+      case 'KeyI':replay().catch(fail);break
       case 'KeyM':sound.toggle();break
       case 'KeyN':sound.next();break
       case 'KeyJ':sound.musicToggle();break
@@ -334,6 +338,77 @@ export async function game(canvas,params,loading){
     }catch(e){fail(e)}
   }
 
+  function movie(first){
+    const size=()=>dimensions(app.quality)
+    async function restore(){
+      adjust()
+      await rt.stream(v.s)
+      director.reset()
+      const {shot}=director.frame(v,0,profile.width/profile.height)
+      await arrive(shot)
+    }
+    async function start(s,time){
+      if(!params.has('s'))drive.seek(s)
+      if(!params.has('view'))director.set(2)
+      atRest(drive,time)
+      const {width,height,scale}=size()
+      if(v.s!==s||app.paused||director.mode!==2||v.color||v.open||
+          width!==profile.width||height!==profile.height)return restore()
+      // Same driver pose and parked car. Retain temporal history, probe,
+      // stream and scale across this cut so the first pulse can roll out.
+      adaptive.reset(scale)
+      adaptive.scale=profile.scale
+      director.reset()
+      director.frame(v,0,width/height)
+      v.cockpit=true
+      stillView=null
+      dirty=false
+    }
+    return take(rt,{size,restore:!first,arrive:restore,start:first?start:null})
+  }
+  async function replay(){
+    if(!app.started||busy||repeat||stopped)return
+    busy=true
+    app.started=false
+    epoch++
+    clearTimeout(resizeTimer)
+    controls.dispose()
+    timekeeper()
+    ui.cover()
+    repeat=screening({prefs:{muted:!sound.enabled},sound,params,quality:app.quality})
+    try{
+      await renderingStill
+      await world.renderer.backend.device.queue.onSubmittedWorkDone()
+      if(stopped)return
+      const replayScene=movie(false)
+      let interrupted=false
+      try{
+        await repeat.run(replayScene)
+      }catch(e){
+        if(stopped||e.name==='AbortError'||e.name==='GPUOutOfMemoryError')throw e
+        // A failed replay can still return to an intact drive. Restore
+        // once with its saved camera. A second failure reaches fail().
+        console.warn('Returning to the road after a replay error',e)
+        interrupted=true
+        await replayScene.finish(false)
+      }
+      if(stopped)return
+      controls=input(canvas,action,ui.gesture)
+      cadence.reset()
+      unseen=0
+      app.started=true
+      ui.enable()
+      ui.wake(3400)
+      ui.update()
+      if(interrupted)ui.notice('Replay interrupted')
+    }finally{
+      repeat.close()
+      repeat=null
+      busy=false
+      if(app.started)timekeeper()
+    }
+  }
+
   // Compile the actual passes, including the material variants which are
   // only visible from a mirror, on a bridge or in a gallery. No shader
   // stubs or later swaps on the first trip across a biome boundary.
@@ -380,8 +455,20 @@ export async function game(canvas,params,loading){
   }finally{
     device.removeEventListener('uncapturederror',onError)
   }
-  ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
+  app.loadingMs=performance.now()-start
   loading.stage('ready')
+  let watched=false
+  if(loading.intro){
+    trial.running()
+    try{
+      watched=await loading.intro.run(movie(true))
+      loading.signal.throwIfAborted()
+    }catch(error){
+      world.dispose()
+      throw error
+    }
+  }
+  ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
   loading.dismiss()
   loading=null
   controls=input(canvas,action,ui.gesture)
@@ -394,12 +481,12 @@ export async function game(canvas,params,loading){
   app.started=true
   trial.running()
   openingUntil=performance.now()+1800
-  ui.enable()
-  app.loadingMs=performance.now()-start
+  const clearView=watched&&!app.paused&&!params.has('clean')&&!trial.interrupted?2400:0
+  ui.enable(clearView)
   ui.update()
   if(params.has('clean'))ui.toggleLock()
   else{
-    ui.wake(5400)
+    if(!clearView)ui.wake(5400)
     if(trial.interrupted&&app.quality==='low')ui.notice('Resumed in Low quality','settings')
   }
   if(app.paused)sound.pause(true)

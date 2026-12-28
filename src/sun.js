@@ -1,7 +1,7 @@
 import {ridgeShadow,extent} from './ridge-shadow.js'
 import {mobile,picture} from './picture.js'
 import {lightRange} from './relief.js'
-import {armShader} from './grip.js'
+import {armShader,armSlots} from './grip.js'
 // Orthographic reverse-Z cascades. Direct depth passes share GPU buffers per
 // shape, with independent transform compaction and update rates per extent.
 import * as T from 'three/webgpu'
@@ -17,8 +17,11 @@ struct Vertex{@builtin(position) clip:vec4f,@location(0) uv:vec2f};
   return v;
 }
 ${armShader}
-@vertex fn driver(@location(0) p:vec3f,@location(2) w:vec4f,@builtin(instance_index) i:u32)->@builtin(position) vec4f{
-  let arm=driveArm(vec4f(p,1.),w,transforms[i+1],transforms[i+2],transforms[i+3],transforms[i+4],transforms[i+5]);
+@vertex fn driver(@location(0) p:vec3f,@location(2) w:vec4f,@location(3) hold:vec4f,
+    @location(4) reach:vec4f,@location(5) pinch:vec4f,@builtin(instance_index) i:u32)->@builtin(position) vec4f{
+  let flex=transforms[i+${armSlots+1}][0];
+  let hand=p+(hold.xyz*flex.x+reach.xyz*flex.y+pinch.xyz*flex.z)*flex.w;
+  let arm=driveArm(vec4f(hand,1.),w,${Array.from({length:armSlots},(_,i)=>'transforms[i+'+(i+1)+']').join(',')});
   return transforms[i]*vec4f(arm,1.);
 }
 @group(1) @binding(0) var leaf:texture_2d<f32>;
@@ -188,7 +191,8 @@ function depthBindings(device,renderer) {
   const opaque=device.createRenderPipeline(descriptor)
   const driver=device.createRenderPipeline({...descriptor,label:'Sun / driver',
     vertex:{module:shader,entryPoint:'driver',buffers:[descriptor.vertex.buffers[0],
-      {arrayStride:4,attributes:[{format:'unorm8x4',offset:0,shaderLocation:2}]}]}
+      {arrayStride:4,attributes:[{format:'unorm8x4',offset:0,shaderLocation:2}]},
+      {arrayStride:24,attributes:[3,4,5].map(i=>({format:'snorm16x4',offset:(i-3)*8,shaderLocation:i}))}]}
   })
   const leaves=device.createRenderPipeline({...descriptor,label:'Sun / foliage',
     layout:device.createPipelineLayout({bindGroupLayouts:[transformLayout,alphaLayout]}),
@@ -218,15 +222,16 @@ function depthBindings(device,renderer) {
     const index=indices?upload(device,indices.subarray(0,geo.userData.fullCount),GPUBufferUsage.INDEX):null
     const format=indices?.BYTES_PER_ELEMENT===4?'uint32':'uint16'
     const size=geo.userData.fullCount||geo.index?.count||position.count
-    let arm
+    let arm,fingers
     if(geo.userData.armPose){
       const w=geo.attributes._arm,v=new Uint8Array(w.count*4)
       for(let i=0;i<w.count;i++)for(let k=0;k<4;k++)v[i*4+k]=Math.round(w.getComponent(i,k)*255)
       arm=upload(device,v,GPUBufferUsage.VERTEX)
+      fingers=upload(device,geo.attributes._hold.data.array,GPUBufferUsage.VERTEX)
     }
-    const info={base,index,format,size,arm}
+    const info={base,index,format,size,arm,fingers}
     geometryCache.set(geo,info)
-    geo.addEventListener('dispose',()=>{base.destroy();index?.destroy();arm?.destroy();geometryCache.delete(geo)})
+    geo.addEventListener('dispose',()=>{base.destroy();index?.destroy();arm?.destroy();fingers?.destroy();geometryCache.delete(geo)})
     return info
   }
   return {data,transforms,stream,bind,opaque,driver,leaves,alpha,transformLayout}
@@ -293,14 +298,15 @@ export function sunMaps(renderer,light,quality='film'){
   const daylight=p=>light.direct(p).mul(horizon.factor(p))
   const visibility=(p,n)=>cascades(p,n,light.dir,...nodes,...maps)
   const primary=visibility(positionWorld,normalWorld).toVar()
-  const sample=(p,n)=>visibility(p,n).x.mul(daylight(p))
+  const filtered=v=>light.shadows.mix(1,v)
+  const sample=(p,n)=>filtered(visibility(p,n).x.mul(daylight(p)))
   light.visibility=sample
   // The road follows only the part of the shadow cast by the car.
   // Where a mountain or the tunnel roof already blocks the light the
   // aggregate must keep moving through the exposure, even under the car.
   const sunlight=daylight(positionWorld).toVar()
-  light.carShade=primary.y.mul(sunlight)
-  light.foliage=quality==='film'?sample:(p,n)=>foliage(p,n,light.dir,...nodes,...maps).mul(daylight(p))
+  light.carShade=primary.y.mul(sunlight).mul(light.shadows)
+  light.foliage=quality==='film'?sample:(p,n)=>filtered(foliage(p,n,light.dir,...nodes,...maps).mul(daylight(p)))
   const travel=uniform(new T.Vector3())
   const passengers=new WeakSet()
   // Keep the comparison sampler local to the car. The terrain samples
@@ -310,7 +316,7 @@ export function sunMaps(renderer,light,quality='film'){
   filter.minFilter=filter.magFilter=T.LinearFilter
   const coach=chase(positionWorld,normalWorld,light.dir,travel,samplerComparison(filter),...nodes,...maps)
   const key=Fn(builder=>passengers.has(builder.object)?coach:primary.x)()
-  light.sun.shadow.shadowNode=key.mul(sunlight)
+  light.sun.shadow.shadowNode=filtered(key.mul(sunlight))
   const sphere=new T.Sphere(),local=new T.Matrix4(),clip=new T.Matrix4()
   const inverse=new T.Matrix4(),bounds=new T.Box3(),tile=new T.Box3()
   const unit=new T.Box3(new T.Vector3(-1,-1,0),new T.Vector3(1,1,1))
@@ -363,13 +369,17 @@ export function sunMaps(renderer,light,quality='film'){
           clip.multiplyMatrices(proj,o.matrixWorld).toArray(data,16*used++)
         }
         if(first===used)return
-        const {base,index,format,size,arm}=bind(geo)
+        const {base,index,format,size,arm,fingers}=bind(geo)
         const count=used-first
-        // Five joint transforms follow the model matrix. These are not
-        // additional instances. Keep their storage out of the draw count.
+        // Joint transforms follow the model matrix. Keep their storage
+        // out of the instance count.
         if(arm){
           pass.setVertexBuffer(1,arm)
+          pass.setVertexBuffer(2,fingers)
           for(const matrix of geo.userData.armPose)matrix.toArray(data,16*used++)
+          geo.userData.flex.toArray(data,16*used)
+          data[16*used+3]=geo.userData.extent
+          used++
         }
         if(used*16>data.length)throw new Error('Sun transform buffer exceeded')
         const next=arm?ctx.driver:alpha?leaves:opaque

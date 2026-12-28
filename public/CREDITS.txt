@@ -13,7 +13,8 @@ https://creativecommons.org/licenses/by/4.0/
   © Toitū Te Whenua Land Information New Zealand.
   https://data.linz.govt.nz/layer/121859-new-zealand-lidar-1m-dem/
   The elevation survey was resampled and reshaped around the road.
-  Relief, horizon, drainage and visibility fields were derived from it.
+  Relief, horizon, drainage and visibility fields and the title sequence's
+  two smaller mountain meshes were derived from it.
 
 • New Zealand 10m Satellite Imagery (2025–2026).
   Modified ESA Sentinel-2 imagery, sourced from LINZ Data Service
@@ -82,9 +83,9 @@ https://ambientcg.com/view?id=Rock051
 
 SOUND AND SOFTWARE
 
-Endless Road's original radio recordings and base engine sound were generated
-with Sound for this drive. The mixer and road, wind and water synthesis
-run in Web Audio.
+Endless Road's original radio recordings, base engine, starter, key and
+camera detents were generated with Sound for this drive. The mixer,
+arcade engine, road, wind and water synthesis run in Web Audio.
 
 Three.js and meshoptimizer are distributed under the MIT license.
 See THIRD-PARTY.txt beside this file for the copyright and license texts.

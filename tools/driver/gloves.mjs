@@ -3,7 +3,7 @@
 // independently. Split neighbouring triangles on their common edges too.
 import {Vector3} from 'three'
 
-export function refineHands(prim){
+export function refineHands(prim,close=false,contact){
   const attr=k=>prim.getAttribute(k)
   const points=attr('POSITION'),normals=attr('NORMAL')
   const uv=attr('TEXCOORD_0'),weights=attr('_ARM')
@@ -13,8 +13,9 @@ export function refineHands(prim){
   const group=Array.from({length:count},(_,i)=>{
     const p=XYZ(points,i),key=p.toArray().map(v=>Math.round(v*1e6)).join()
     if(!seams.has(key)){
-      const t=weights.getElement(i,[])[2]
-      const w=Math.min(1,Math.max(0,(t-.22)*2.6))
+      const [,,t,side]=weights.getElement(i,[])
+      const w=close?(side>.5?0:Math.min(1,Math.max(0,(t-.88)*12))):
+        Math.min(1,Math.max(0,(t-.22)*2.6))
       seams.set(key,{p,w,neighbours:new Set(),edges:new Map()})
     }
     return seams.get(key)
@@ -41,7 +42,7 @@ export function refineHands(prim){
   })
   const vertices=[],texture=[],bones=[],tri=[],n=[],original=[]
   const add=(p,st,w,normal,f)=>{
-    vertices.push(p)
+    vertices.push(contact&&w[2]>.94&&!w[3]?contact(p):p)
     texture.push(...st)
     bones.push(...w)
     n.push(new Vector3())

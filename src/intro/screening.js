@@ -1,0 +1,324 @@
+import {icon} from '../icons.js'
+import {mobile} from '../picture.js'
+import {titleReel} from './title-reel.js'
+import {soundtrack} from './sound.js'
+import {caption,chapter,modern,pullback,length,advanceTitle,projectionLimit,limit,snap,liveFrame,nextExposure,fps,maxStep} from './timeline.js'
+
+const template=`
+  <canvas class="solid" aria-hidden="true"></canvas>
+  <canvas class="plot" aria-hidden="true"></canvas>
+  <div class="leader" aria-hidden="true"></div>
+  <div class="supers" aria-live="polite" aria-atomic="true">
+    <div><span></span><i></i><b></b></div>
+    <p></p>
+  </div>
+  <div class="foot">
+    <div class="switches">
+      <button type="button" id="intro-audio" aria-pressed="false"></button>
+      <label class="format">${icon('settings')}<span></span></label>
+    </div>
+    <div class="transfer">
+      <div><span>Loading the Alps</span><b>0%</b></div>
+      <progress max="100" value="0" aria-label="Preparing the drive"></progress>
+    </div>
+    <button type="button" id="intro-skip" aria-label="Skip intro" title="Skip intro (Space)" hidden>Skip intro ${icon('next')}</button>
+  </div>`
+
+export function screening({prefs,sound,params,quality,select}){
+  const root=document.createElement('section')
+  root.id='screening'
+  root.setAttribute('aria-label','Endless Road opening film')
+  root.innerHTML=template
+  document.documentElement.classList.add('projecting')
+  document.body.append(root)
+  const get=q=>root.querySelector(q)
+  const card=get('.supers'),format=get('.format')
+  const skip=get('#intro-skip'),audio=get('#intro-audio'),meter=get('progress')
+  const abort=new AbortController(),{signal}=abort
+  const done=Promise.withResolvers()
+  const measure=params.has('rehearse')||params.has('introStats')
+  let clock=0,motion=0,progress=0,prior,raf,synced=-1,serial=-1
+  let scene,preparing,prepared=false,ready=false,leaving=false,closed=false
+  const inFlight=new Set()
+  let painted=-Infinity,shown=false,paused=params.has('rehearse'),resized=true
+  let wakeAt=0,completed=-Infinity,timer,deadline=Infinity,ticker,gate
+  const reel=titleReel(root)
+  function label(){
+    const on=!!(sound.enabled&&sound.ctx?.state==='running')
+    const title=on?'Mute sound':'Enable sound'
+    audio.setAttribute('aria-pressed',String(on))
+    audio.setAttribute('aria-label',title)
+    audio.title=title+' (M)'
+    audio.innerHTML=icon(on?'sound':'mute')+'<span>Sound '+(on?'on':'off')+'</span>'
+  }
+  const mix=soundtrack(sound,signal,label)
+  label()
+  if(!prefs.muted)mix.permitted()
+  if(select){
+    const qualityMenu=select.cloneNode(true)
+    format.append(qualityMenu)
+    function pick(){
+      get('.format span').textContent=qualityMenu.value
+      if(qualityMenu.value===select.value)return
+      select.value=qualityMenu.value
+      select.dispatchEvent(new Event('change'))
+    }
+    qualityMenu.value=quality
+    qualityMenu.addEventListener('change',pick,{signal})
+    pick()
+  }else format.remove()
+
+  function update(value,detail){
+    if(closed)return
+    progress=Math.max(progress,value)
+    meter.value=progress
+    get('.transfer b').textContent=Math.floor(progress)+'%'
+    get('.transfer').title=detail
+  }
+  function wake(){
+    wakeAt=performance.now()+4100
+    root.classList.remove('quiet')
+  }
+  function style(t){
+    const c=caption(t)
+    if(serial!==c.index){
+      serial=c.index
+      get('.supers span').textContent=c.year
+      get('.supers b').textContent=c.number?'0'+c.number+' / 05':''
+      get('.supers p').textContent=c.title
+    }
+    card.style.opacity=c.opacity
+    root.classList.toggle('visible',t>1.94)
+    root.classList.toggle('quiet',ready&&performance.now()>wakeAt)
+    root.classList.toggle('digital',chapter(t)===4)
+    root.classList.toggle('cabin',t>=pullback)
+    const {zoom,blur}=snap(t)
+    root.style.setProperty('--snap',zoom)
+    root.style.setProperty('--blur',(blur*3.9)+'px')
+    if(prepared){
+      const road=document.getElementById('road')
+      road.style.transform=blur||zoom!==1?'scale('+zoom+')':''
+      road.style.filter=blur?'blur('+blur*3.9+'px)':''
+    }
+    root.classList.toggle('live',t>=modern&&prepared)
+  }
+  function sync(force=false,wait=false){
+    const now=performance.now()
+    if(shown||(!force&&now-synced<276&&!resized&&clock<modern))return
+    synced=now
+    const ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt((mobile?960000:2304000)/Math.max(1,innerWidth*innerHeight)))
+    const painted=reel.sync({t:Math.min(clock,modern),motion,width:Math.max(1,Math.round(innerWidth*ratio)),
+      height:Math.max(1,Math.round(innerHeight*ratio)),at:performance.timeOrigin+now,
+      rate:mobile?30:48,limit:projectionLimit(clock,progress,ready),hold:document.hidden||paused||clock>=modern,hidden:document.hidden||clock>=modern},wait&&!document.hidden&&clock<modern)
+    resized=false
+    return painted
+  }
+  // Use the drive's worker clock only while the live camera is on.
+  // It fills gaps between compositor callbacks without polling the GPU.
+  function cadence(on){
+    if(!!ticker===on)return
+    if(on){
+      ticker=new Worker(new URL('../ticker.worker.js',import.meta.url),{type:'module'})
+      if(crossOriginIsolated)gate=new Int32Array(new SharedArrayBuffer(4))
+      ticker.onmessage=()=>{if(performance.now()>=deadline-.8)pulse()}
+      ticker.postMessage(gate||true)
+    }else{
+      if(gate){
+        Atomics.store(gate,0,1)
+        Atomics.notify(gate,0)
+        gate=null
+      }
+      ticker.terminate()
+      ticker=null
+    }
+  }
+  function close(){
+    if(closed)return
+    closed=true
+    cadence(false)
+    cancelAnimationFrame(raf)
+    clearTimeout(timer)
+    abort.abort()
+    scene?.release()
+    reel.finish()
+    root.remove()
+    document.documentElement.classList.remove('projecting')
+    const road=document.getElementById('road')
+    road.style.filter=road.style.transform=''
+    mix.finish()
+    if(window.roadIntro===api)delete window.roadIntro
+    // A device loss can close the film while depart awaits the GPU.
+    // Settlement is idempotent even after a normal handoff.
+    done.resolve(false)
+  }
+  function error(e){
+    leaving=true
+    done.reject(e)
+  }
+  async function depart(played){
+    if(!ready||leaving||closed)return
+    leaving=true
+    cadence(false)
+    cancelAnimationFrame(raf)
+    clearTimeout(timer)
+    skip.disabled=true
+    if(!played)root.classList.add('leaving')
+    try{
+      await Promise.all(inFlight)
+      await preparing
+      if(closed)return
+      await scene.finish(played)
+      done.resolve(played)
+    }catch(e){error(e)}
+  }
+  async function prime(){
+    if(!preparing){
+      const preload=!params.has('rehearse')||params.has('preroll')
+      const cancelled=()=>closed||leaving
+      // Run a spare handset exposure about every tenth of a second.
+      // Inspection tools and very late loads can use the GPU at full rate.
+      const interval=()=>params.has('rehearse')||clock>modern-15?0:100
+      preparing=scene.prepare(()=>preload&&!cancelled()&&clock<modern-1.5,cancelled,interval).then(()=>{
+        prepared=true
+        completed=painted=modern
+      })
+    }
+    return preparing
+  }
+  async function expose(t,cut=false,fixed=false){
+    if(closed||leaving)return
+    const delta=cut?1/fps:limit(t-painted,.001,.16)
+    const frame=scene.paint(t,delta,cut,inFlight.size,fixed)
+    painted=t
+    inFlight.add(frame)
+    try{
+      const sample=await frame
+      completed=fixed?t:Math.max(completed,t)
+      if(measure)api.onFrame?.(t,sample)
+    }finally{inFlight.delete(frame)}
+    if(t>modern+.35&&!shown&&!params.has('rehearse')){
+      shown=true
+      reel.finish()
+    }
+    // A late exposure may be waiting for a queue slot. A completion is
+    // an opportunity to draw now, even when rAF is still coalesced.
+    if(!fixed&&liveFrame(clock)>painted)pulse(true)
+  }
+  function advance(){
+    if(closed||leaving)return
+    raf=requestAnimationFrame(advance)
+    pulse()
+  }
+  // Canvas presentation and timer callbacks can stall independently,
+  // especially while the GPU is retiring the last OffscreenCanvas.
+  // Both read the same monotonic clock and test the same exposure number.
+  function wakeFrame(){
+    timer=null
+    deadline=Infinity
+    pulse()
+  }
+  function pulse(retired=false){
+    if(document.hidden||paused||closed||leaving)return
+    const time=performance.now()
+    if(!retired&&time-prior<3&&time<deadline-.6)return
+    const dt=prior===undefined?0:Math.max(0,(time-prior)*.001)
+    prior=time
+    if(clock<modern){
+      motion+=dt
+      const era=chapter(clock)
+      clock=advanceTitle(clock,dt,progress,ready,prepared)
+      if(ready&&clock>=55&&!preparing)prime().catch(error)
+      sync(era!==chapter(clock))
+      // Some compositors coalesce callbacks when only the transferred
+      // canvas changes. Keep the titles and sound running on those hosts.
+      if(clock<modern&&!timer){
+        deadline=time+80
+        timer=setTimeout(wakeFrame,80)
+      }
+    }else{
+      clock=Math.min(length,clock+Math.min(dt,maxStep))
+      motion+=dt
+    }
+    if(clock>=modern&&prepared){
+      cadence(true)
+      if(clock>=length&&painted>=length-1/fps-.001){depart(true);return}
+      // Queue at most one picture behind the current one. If the GPU is
+      // busy, resume on the correct frame for the sound and the captions.
+      const sample=nextExposure(clock,painted,inFlight.size)
+      if(sample>painted&&inFlight.size<2)expose(sample).catch(error)
+      const due=time+Math.max(.004,sample+1/fps-clock)*1000
+      if(Math.abs(due-deadline)>.05){
+        clearTimeout(timer)
+        deadline=due
+        timer=setTimeout(wakeFrame,Math.max(1,Math.ceil(due-performance.now())))
+      }
+    }
+    style(clock)
+    mix.mix(clock,motion)
+  }
+  const listen=(node,type,fn)=>node.addEventListener(type,fn,{signal})
+  listen(audio,'click',()=>{mix.toggle();wake()})
+  listen(skip,'click',()=>depart(false))
+  listen(window,'pointermove',wake)
+  listen(window,'pointerdown',wake)
+  listen(window,'resize',()=>{resized=true;sync(true)})
+  listen(document,'visibilitychange',()=>{
+    prior=undefined
+    if(document.hidden){
+      cadence(false)
+      clearTimeout(timer);timer=null;deadline=Infinity
+    }
+    sync(true)
+    mix.suspend(document.hidden)
+  })
+  listen(window,'keydown',e=>{
+    if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return
+    wake()
+    if(e.target.matches('select,button')&&['Space','Enter'].includes(e.code))return
+    if(e.code==='KeyM')mix.toggle()
+    else if(ready&&['Space','Enter','Escape'].includes(e.code))depart(false)
+    else return
+    e.preventDefault()
+  })
+  const api={close,progress:update,
+    run(live){
+      scene=live
+      ready=true
+      get('.transfer').hidden=true
+      skip.hidden=false
+      format.hidden=true
+      wake()
+      sync(true)
+      return done.promise
+    },
+    get time(){return clock},get frame(){return completed},get ready(){return ready},
+    get duration(){return length},skip:()=>depart(false)}
+  // Explicit frame inspection for the capture tools. A normal visit has
+  // no scrub clock and cannot force an early handoff.
+  if(measure)api.metrics=()=>scene?.profile
+  if(params.has('rehearse')){
+    api.seek=async (time,step=false)=>{
+      paused=true
+      cadence(false)
+      const t=limit(time,0,length)
+      await Promise.all(inFlight)
+      if(t>=modern){
+        if(!ready)throw Error('Wait for the graphics preflight before seeking into the car.')
+        await prime()
+        await expose(t,!step||t<=painted||t-painted>.1,true)
+      }else if(prepared)painted=completed=-Infinity
+      clock=motion=t
+      prior=undefined
+      const visible=sync(true,true)
+      style(clock)
+      await visible
+      return clock
+    }
+    api.play=()=>{prior=undefined;paused=false;sync(true)}
+  }
+  window.roadIntro=api
+  style(0)
+  sync(true)
+  raf=requestAnimationFrame(advance)
+  return api
+}

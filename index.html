@@ -14,14 +14,20 @@
 <meta property="og:image:alt" content="A cream Porsche 912 Targa with two suitcases on the roof in the Tasman Valley.">
 <title>Endless Road — Southern Alps</title>
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/src/loading.css">
+<style>
+  body{margin:0;background:#000;overflow:hidden}
+  #leader{position:fixed;inset:0;z-index:20;background:#000;display:grid;place-items:center}
+  #leader::after{content:"";width:10px;height:10px;background:white;border-radius:50%}
+  .lab #leader,.lab #loader{display:none}
+</style>
 <script>if(/[?&](film|lab)\b/.test(location.search))document.documentElement.className='lab'</script>
 </head>
 <body>
 <canvas id="road" aria-label="Endless Road, a drive in the Southern Alps. Drag left or right to steer, up to accelerate and down to brake."></canvas>
+<div id="leader" aria-hidden="true"></div>
 <section id="loader" aria-label="Preparing the drive">
   <div id="landscape" aria-hidden="true">
-    <img id="cover" src="/cover.webp" fetchpriority="high" alt="">
+    <img id="cover" data-src="/cover.webp" fetchpriority="high" alt="">
   </div>
   <div id="edition">
     <span class="signature">Endless Road</span>

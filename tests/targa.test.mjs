@@ -225,7 +225,7 @@ test('The wing crowns, arch lips and deck follow the long-hood sections',()=>{
 test('Rake and wrap survive packing, including the shoulders of the backlight',()=>{
   const glass=probe('shell_windows')
   for(const [x,y,front,rear] of [[0,1.136,-.341,1.087],[0,1.025,-.501,1.324],
-                                [.576,1.035,-.312,1.038],[.622,.940,-.393,.973]]){
+                                [.576,1.035,-.312,.994],[.622,.940,-.393,.942]]){
     for(const s of [-1,1]){
       const a=glass(new Vector3(x*s,y,-3),new Vector3(0,0,1))-3
       const b=3-glass(new Vector3(x*s,y,3),new Vector3(0,0,-1))
@@ -453,6 +453,19 @@ test('The rolled lip joins the wheelhouse with no daylight behind either axle',(
         assert.ok(d<.117,'Unsealed arch at '+(z+axle))
       }
     }
+  }
+})
+
+test('The fuel flap shut line stays exposed as the left wing turns down',()=>{
+  const wing=probe('shell_ivory'),line=probe('shell_shut')
+  const down=new Vector3(0,-1,0)
+  // Clockwise stations in plan, mm. The outboard edge used to vanish
+  // inside the skin even though the top half remained clearly visible.
+  for(const [x,z] of [[703,722],[724,727],[740,744],[748,772],[751,809],[748,846],[740,874],[724,891],
+    [703,896],[682,891],[666,874],[658,846],[655,809],[658,772],[666,744],[682,727]]){
+    const eye=new Vector3(-x/1000,1,-z/1000)
+    const edge=wing(eye,down)-line(eye,down)
+    assert.ok(edge>.0005&&edge<.005,'Fuel flap gap '+edge+' at '+x+', '+z)
   }
 })
 

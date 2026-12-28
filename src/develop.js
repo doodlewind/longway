@@ -80,8 +80,10 @@ export function develop(image,w,h){
   const value=sRGBTransferOETF(graded)
   const emulsion=dye(value)
   const grain=silver(uv().div(pitch),frame).mul(.0146)
-  const pass=screen(vec4(emulsion.add(grain),1))
-  return {pitch,frame,source,ev,pass,meter,dispose(){meter.dispose();pass.material.dispose()},show(renderer,i=0,dt=1/24,cut=i===0){
+  const grade=uniform(1)
+  const proof=value.mul(.916).add(.028)
+  const pass=screen(vec4(grade.mix(proof,emulsion.add(grain)),1))
+  return {pitch,frame,source,ev,grade,pass,meter,dispose(){meter.dispose();pass.material.dispose()},show(renderer,i=0,dt=1/24,cut=i===0){
     frame.value=i%1024
     meter.render(renderer,dt,cut)
     renderer.setRenderTarget(null)

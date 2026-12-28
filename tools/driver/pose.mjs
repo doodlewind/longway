@@ -9,7 +9,7 @@ import {MeshoptEncoder} from 'meshoptimizer'
 import {Matrix4,Quaternion,Vector3} from 'three'
 import sharp from 'sharp'
 import fs from 'node:fs'
-import {refineHands,gloveLight} from './gloves.mjs'
+import {fingerPoses,gestures,range} from './fingers.mjs'
 
 const input='.cache/reference/driver/'
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder':MeshoptEncoder})
@@ -52,6 +52,7 @@ function elbow(a,b,from,to,end,pole){
 }
 for(const [name,p] of Object.entries(pts))joint(name,body(p),lean)
 const steering=V(-.322,.79,-.151),axis=V(0,.46,1).normalize(),top=V(0,1,-.46).normalize()
+let leftPalm,rightPalm,targets
 for(const s of [-1,1]){
   const side=s<0?'L':'R', bone=name=>name+'_'+side
   const thigh=bone('thigh'),calf=bone('calf'),foot=bone('foot')
@@ -75,33 +76,48 @@ for(const s of [-1,1]){
   const qb=point(fore,hand,e,wrist,qa,.36)
   const q0=basis(delta(pts[bone('middle_01')],pts[hand]),delta(pts[bone('index_01')],pts[bone('pinky_01')]))
   const q1=basis(delta(handle(.03,-.002),wrist),lateral)
+  if(s<0)leftPalm=q1.clone()
+  else rightPalm=q1.clone()
   const palm=q1.multiply(q0.invert())
   joint(hand,wrist,palm,1)
-  for(const name of ['index','middle','ring','pinky','thumb']){
-    const b1=bone(name+'_01'),b2=bone(name+'_02'),b3=bone(name+'_03')
-    const height=({index:.027,middle:.008,ring:-.011,pinky:-.028,thumb:.028})[name]
-    let p=delta(pts[b1],pts[hand]).multiplyScalar(k).applyQuaternion(palm).add(wrist)
-    const targets=name==='thumb'?[handle(-.028,.026,.038),handle(-.019,.003,.046),handle(-.013,-.008,.048)]:
-      [handle(.022,-.026,height),handle(-.006,-.028,height),handle(-.023,-.012,height)]
-    let last=palm
-    for(const [i,b] of [b1,b2,b3].entries()){
-      const onward=i===0?delta(pts[b2],pts[b1]):delta(pts[b3],pts[b2])
-      const q=swivel(onward.clone().applyQuaternion(last),delta(targets[i],p)).multiply(last)
-      joint(b,p,q,1)
-      p=onward.multiplyScalar(k).applyQuaternion(q).add(p)
-      last=q
+  function fingers(into){
+    const articulated={}
+    for(const name of ['index','middle','ring','pinky','thumb']){
+      const b1=bone(name+'_01'),b2=bone(name+'_02'),b3=bone(name+'_03')
+      let p=delta(pts[b1],pts[hand]).multiplyScalar(k).applyQuaternion(palm).add(wrist)
+      const targets=into(name)
+      let last=palm
+      for(const [i,b] of [b1,b2,b3].entries()){
+        const onward=i===0?delta(pts[b2],pts[b1]):delta(pts[b3],pts[b2])
+        const q=swivel(onward.clone().applyQuaternion(last),delta(targets[i],p)).multiply(last)
+        articulated[b]={loc:p,q,grip:1}
+        p=onward.multiplyScalar(k).applyQuaternion(q).add(p)
+        last=q
+      }
     }
+    return articulated
   }
+  Object.assign(pose,fingers(name=>{
+    const height=({index:.027,middle:.008,ring:-.011,pinky:-.028,thumb:.028})[name]
+    return name==='thumb'?[handle(-.028,.026,.038),handle(-.019,.003,.046),handle(-.013,-.008,.048)]:
+      [handle(.022,-.026,height),handle(-.006,-.028,height),handle(-.023,-.012,height)]
+  }))
+  if(s<0)targets=fingerPoses(wrist,leftPalm,fingers)
 }
 
-const skinning=joints.map((j,i)=>{
-  const name=j.getName(),{loc,q,grip}=pose[name]
+const bones=fit=>joints.map((j,i)=>{
+  const name=j.getName(),{loc,q,grip}=fit[name]||pose[name]
   const inv=new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(i,[]))
   const m=new Matrix4().compose(loc,q,V(k,k,k))
   const invRest=new Matrix4().makeTranslation(pts[name].clone().negate())
   const toWorld=new Matrix4().fromArray(j.getWorldMatrix())
   return {m:m.multiply(invRest).multiply(toWorld).multiply(inv),grip,name}
 })
+const skinning=bones(pose)
+for(const target of targets){
+  target.joints=bones(target.pose)
+  target.points=[]
+}
 const attrib=n=>prim.getAttribute(n)
 const coord=attrib('POSITION'),normals=attrib('NORMAL')
 const weights=attrib('WEIGHTS_0'),index=attrib('JOINTS_0')
@@ -134,6 +150,17 @@ for(let j=0;j<count;j++){
       arms[j*4+3]=name.endsWith('_R')?255:0
     }
     if(/head|eye_|jaw/.test(name))face+=weight[c]
+  }
+  if(joint.some((id,c)=>weight[c]&&targets[0].pose[skinning[id].name])){
+    for(const target of targets){
+      const p=V(),n=V()
+      for(const [c,id] of joint.entries()){
+        const {m}=target.joints[id]
+        p.addScaledVector(raw.clone().applyMatrix4(m),weight[c])
+        n.addScaledVector(N.clone().transformDirection(m),weight[c])
+      }
+      target.points[j]={p,n}
+    }
   }
   if(p.y>1.009&&face>.12||p.y>1.064)drop[j]=1
   // Relax the high collar to clear the neck and chin.
@@ -176,12 +203,11 @@ for(let i=0;i<source.length;i+=3){
 tri.setArray(new Uint32Array(faces))
 prim.setAttribute('WEIGHTS_0',null).setAttribute('JOINTS_0',null)
 prim.setAttribute('_ARM',doc.createAccessor().setType('VEC4').setArray(arms).setNormalized(true).setBuffer(root.listBuffers()[0]))
-refineHands(prim)
-const light=gloveLight(prim,steering,axis)
+const light=gestures(doc,prim,targets)
 prim.setAttribute('_CAVITY',doc.createAccessor().setType('SCALAR').setArray(light).setNormalized(true).setBuffer(root.listBuffers()[0]))
 const node=root.listNodes().find(n=>n.getMesh())
 node.setSkin(null).setName('Coat')
-node.setExtras({arms:['L','R'].map(side=>
+node.setExtras({fingerRange:range,leftPalm:leftPalm.toArray(),rightPalm:rightPalm.toArray(),arms:['L','R'].map(side=>
   ['upperarm','forearm','hand'].map(name=>pose[name+'_'+side].loc.toArray()))})
 for(const j of root.listNodes())if(j!==node)j.dispose()
 skin.dispose()

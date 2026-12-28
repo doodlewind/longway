@@ -38,6 +38,35 @@ lowers the car by 3 mm, embedding 8 mm of the round 325 mm radius tread.
 The 314 mm rolling radius controls wheel speed and blur. These are distinct
 from the radius of a fully laden, deflected tyre.
 
+## What changed from v1.0
+
+These are **measurements of the packed meshes** in mm. The dimensional
+sources above constrain the car. The smaller surface adjustments come
+from the photo comparisons below.
+
+| Feature | v1.0 | Revised | What changed |
+| --- | ---: | ---: | --- |
+| Wheelbase | 2268 | 2268 | The axle separation was already correct |
+| Overall length with guards | 4117.5 | 4163 | The front stopped short. Front and rear overhangs now measure 898 and 997 |
+| Painted body width | 1616.6 | 1610 | Trimmed excess flare at the rear shoulders |
+| Front and rear tracks | 1366 / 1346 | 1374 / 1355 | Located the six-inch wheels on the wider option |
+| Arch lip above each axle | 678 / 678 | 662 / 660 | Reduced the large gap above the tyres. The static hub centre rose from 318 to 320 |
+| Bonnet centre at Z = −1800 | 560 | 598 | Raised the front of the bonnet to remove a pronounced dip |
+| Wing at X = 622, Z = −1610 | 804 | 787 | Lowered the overfull crown above the lamp |
+| Headlight centres, X / Y / Z | ±613 / 665 / −1787 | ±616.5 / 659 / −1740 | Moved the sockets aft, down and apart. Retained the original axis at about 26° above horizontal |
+| Windscreen Z at X = 576, Y = 1035 | −370 | −312 | Brought the outer corners back into the curved A-pillars |
+| Rear window Z at X = 576, Y = 1035 | 1167 | 994 | Wrapped the glass further forward around the sides of the hoop |
+| Central engine lid at Z = 2035 | 571 | 632 | Lifted the tail where the fastback turned down too abruptly |
+| Rear edge of the grille, Z | 1704 | 1730 | Carried the grille farther down the revised engine lid |
+| Red lamp panel, vertical extent | 426–534 | 497–592 | Raised and slimmed the rear lights above the new bumper returns |
+
+The winding glass and fixed quarterlight now meet at a straight divider.
+The leading edge of the brushed band, rubber foot, roof and curved rear
+glass share section points. The door skin rolls into the sill below the
+beltline and the rear wing runs into the light housing. The lamp axis,
+arched wheel opening, glass wrap, steering clearance and luggage contact
+are checked against [the exported model](../../tests/targa.test.mjs).
+
 ## Repeating the checks
 
 Use the [asset recipe](../ASSETS.md) to rebuild after editing the sections.
@@ -84,17 +113,19 @@ and compare **within each row**.
 
 | View | Image width | Samples | v1.0 mean | Revised mean |
 | --- | ---: | ---: | ---: | ---: |
-| `side` / ivory 912, shared fit | 1800 | 214 | 7.72 | 4.68 |
-| `front` / ivory 912, shared fit | 1800 | 325 | 13.20 | 3.29 |
-| `rear` / ivory 912, shared fit | 1800 | 337 | 27.85 | 9.44 |
-| `rims` / same 912, camera fitted to wheel edges | 1800 | 214 | 6.85 | 5.59 |
-| [`silver` / closed 1969 911 E](https://rmsothebys.com/auctions/sm23/lots/p0071-1969-porsche-911-e-targa/) | 960 | 204 | 7.88 | 6.69 |
-| [`polo` / open 1969 911 E](https://smclassiccars.com/porsche/711916-1969-porsche-911-convertible-red-rwd-manual-911e-targa.html) | 1200 | 178 | 9.71 | 7.33 |
+| `side` / ivory 912, shared fit | 1800 | 214 | 7.72 | 4.66 |
+| `front` / ivory 912, shared fit | 1800 | 325 | 13.20 | 3.24 |
+| `rear` / ivory 912, shared fit | 1800 | 337 | 27.85 | 6.48 |
+| `rims` / same 912, camera fitted to wheel edges | 1800 | 214 | 6.85 | 5.60 |
+| [`silver` / closed 1969 911 E](https://rmsothebys.com/auctions/sm23/lots/p0071-1969-porsche-911-e-targa/) | 960 | 204 | 7.88 | 6.67 |
+| [`polo` / open 1969 911 E](https://smclassiccars.com/porsche/711916-1969-porsche-911-convertible-red-rwd-manual-911e-targa.html) | 1200 | 178 | 9.71 | 7.32 |
 
 The extra 911 E profiles use the wheels to align the cameras and omit
 obstructions and the open roof gap. The main fit leaves a visible difference
-at the far front wing. The upper corners of the rear window still look
-slightly wide. The windscreen appears forward on the 911 E checks.
+at the far front wing. The upper band and its rear seal now taper inward,
+with the luggage feet moved 20 mm per side to keep bearing on the steel.
+The widest part of the rear shoulders still sits a little high in the
+end view. The windscreen appears forward on the 911 E checks.
 Lens, ride height, trim and the choice of visible edge affect these
 values. Use the photographs to judge shape and the packed geometry
 tests to check dimensions and clearance.

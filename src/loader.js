@@ -1,3 +1,5 @@
+import {screening} from './intro/screening.js'
+import {wantsIntro} from './intro/timeline.js'
 import {Sound} from './audio.js'
 import {chapters,chapterAt,clamp,LENGTH} from './route.js'
 import {routeNotes} from './route-notes.js'
@@ -62,10 +64,18 @@ export function loader(params){
     try{localStorage.setItem('longway.prefs',JSON.stringify({...prefs,quality}))}catch{}
   },{signal})
   const start=clamp(+params.get('s')||0,0,LENGTH*10)
-  routeNotes(root,start,signal)
   const sound=new Sound()
   for(const k of ['gain','nature','level'])if(typeof prefs[k]==='number')sound[k]=clamp(prefs[k])
-  const releaseRadio=loadingRadio(root,sound,!prefs.muted&&!params.has('paused'),signal)
+  let intro,releaseRadio
+  if(wantsIntro(params,matchMedia('(prefers-reduced-motion: reduce)').matches)){
+    intro=screening({prefs,sound,params,quality,select})
+  }else{
+    const cover=get('#cover')
+    cover.src=cover.dataset.src
+    routeNotes(root,start,signal)
+    releaseRadio=loadingRadio(root,sound,!prefs.muted&&!params.has('paused'),signal)
+  }
+  document.querySelector('#leader').remove()
 
   // Exclude background time from both the live prediction and future runs.
   let hidden=document.hidden?performance.now():null,away=0,lastPaint=0,lastStage=''
@@ -76,7 +86,7 @@ export function loader(params){
   },{signal})
   // Coalesce bursts of byte and material callbacks. Flush any final
   // sample on the clock even if there is a long wait for the next one.
-  let pending
+  let pending,preparedAt
   function paint(time,label,note){
     pending=null
     lastPaint=time;lastStage=label
@@ -87,6 +97,7 @@ export function loader(params){
     text(status,n+'%  /  '+label)
     text(detail,note)
     text(eta,estimate.label(time))
+    intro?.progress(estimate.progress,label)
   }
   const tick=setInterval(()=>{
     if(document.hidden)return
@@ -125,6 +136,7 @@ export function loader(params){
   }
   function stage(name){
     signal.throwIfAborted()
+    if(name==='ready')preparedAt=now()
     show(...stages[name])
     if(name!=='webgpu'&&name!=='ready')return yieldForInput()
   }
@@ -148,11 +160,14 @@ export function loader(params){
   function stop(){
     clearInterval(tick)
     events.abort()
-    releaseRadio()
+    releaseRadio?.()
+    intro?.close()
   }
   function dismiss(){
-    const duration=now()-estimate.warmAt
+    // A player may elect to watch all 150 s after the GPU is ready.
+    const duration=(preparedAt??now())-estimate.warmAt
     if(duration>0&&duration<300)try{localStorage.setItem(historyKey(),String(duration))}catch{}
+    if(intro)root.hidden=true
     stop()
     root.inert=true
     root.classList.add('dismissed')
@@ -176,5 +191,5 @@ export function loader(params){
     stop()
     root.remove()
   }
-  return {start,sound,prefs,trial,signal,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail,abort}
+  return {start,sound,prefs,trial,signal,intro,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail,abort}
 }

@@ -46,16 +46,20 @@ listed in [the credits](../public/CREDITS.txt). Cache directories are local.
 )
 node tools/driver/pose.mjs
 cp .cache/reference/driver/head-normal.glb public/models/portrait.glb
-node --test tests/grip.test.mjs
+node --test tests/grip.test.mjs tests/intro-hand.test.mjs
 ```
 
 The pose script retains the shoulder, elbow and wrist centres on the
 Coat node. It fits the sleeves, refines the glove mesh and bakes the light
-blocked by the fingers and wooden rim. Keep the 188 mm exterior wheel
+blocked by the fingers and rim. Keep the 188 mm exterior wheel
 in `tools/coachwork/rolling.py` aligned with the rest grip. The cockpit
 wheel is 184 mm. `src/grip.js` maps the hands into its frame and solves
 the arm joints as the driver turns. Use the same `coat.glb` for the sun
-pass, the colour pass and the previous frame's motion.
+pass, the colour pass and the previous frame's motion. The left hand
+uses matching local vertex offsets for holding the phone, reaching and
+pinching the key. Bake them with the coat after changing `tools/driver/fingers.mjs`
+or the grip frames in `src/intro/grasp.js`. See [the opening film](INTRO.md)
+for the lower-detail cars, vegetation and mountain assets.
 
 The painted scuttle rolls down behind the windscreen rubber. Keep that
 return clear of the cut speaker grille and vents in `src/dash-top.js`.

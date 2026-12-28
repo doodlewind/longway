@@ -2,7 +2,7 @@
 // clearcoat sees sunlit rock, asphalt, open sky, and the inside of tunnels.
 // 128 equal-area directions, 2 bits per horizon sample, 9 RGB coefficients.
 import * as T from 'three/webgpu'
-import {normalWorld,positionWorld,texture,wgslFn} from 'three/tsl'
+import {normalWorld,positionWorld,texture,wgslFn,uniform} from 'three/tsl'
 import {mount} from './bays.js'
 
 // A small overhead fixture is too narrow for the low-frequency environment
@@ -22,6 +22,33 @@ fn carriage(p:vec3f,n:vec3f,axle:vec3f,axes:vec2f,grade:vec2f,shade:f32,fitting:
   let direct=dot(lambert,inv*inv)*4.68*fitting.w;
   let fill=.077+.034*n.y;
   return mix(lining.rgb,vec3f(.982,.948,.877),.262)*(fill+direct)*shade*footprint;
+}`)
+// The exterior probe sees the whole blue vault. Inside the Targa much
+// of that hemisphere is roof lining. Estimate the diffuse return from
+// the sill, road and sunlit upper dash through the side and front panes.
+// Bound the correction in the vehicle frame so it never tints the world.
+const cabin=wgslFn(`
+fn interiorFill(E:vec3f,p:vec3f,n:vec3f,axle:vec3f,axis:vec2f,grade:vec2f,amount:f32)->vec3f{
+  let delta=p-axle;
+  if(amount<=.001||dot(delta,delta)>3.5){return E;}
+  let lateral=dot(delta.xz,vec2f(axis.x,-axis.y));
+  let z=dot(delta.xz,axis.yx);
+  let h=delta.y*grade.x+z*grade.y;
+  let box=vec3f(.732-abs(lateral),.606-abs(h-.742),.92-abs(z-.144));
+  let weight=smoothstep(.0,.105,min(min(box.x,box.y),box.z))*amount;
+  let left=normalize(vec3f(-axis.x,.71,axis.y));
+  let front=normalize(vec3f(-axis.y,.77,-axis.x));
+  let side=.5+.5*dot(n,left);
+  let glass=.5+.5*dot(n,front);
+  // The dash, centre tunnel and front seats cut off the sky at the
+  // floor. Let the mat share the warm diffuse return from the doors.
+  let sky=clamp(.089+.7*(h-.709)+glass*.16,0.,.46);
+  let aperture=smoothstep(.36,.814,h);
+  let recess=smoothstep(.08,.27,abs(lateral))*(1.-smoothstep(.453,.64,abs(lateral)));
+  let returnLight=(.617+.66*side*side+.336*glass+.296*aperture)*
+    mix(.235+.277*recess,1.,smoothstep(.264,.58,h));
+  let neutral=dot(E,vec3f(.226,.705,.069))*vec3f(1.082,1.,.906);
+  return mix(E,mix(neutral,E,sky)*returnLight,weight);
 }`)
 const sh=wgslFn(`
 fn bounce(sh:texture_2d<f32>,n:vec3f)->vec3f{
@@ -91,7 +118,9 @@ export function radiance(renderer,scene,light,cube){
   const sky=new T.AmbientLight()
   sky.name='LGT_Fill_Valley'
   const direct=overhead(positionWorld,normalWorld,light.axle,light.axes,light.grade,light.shade,light.fixture,light.lining)
-  sky.colorNode=light.indirect(normalWorld).mul(.72).add(direct)
+  light.cabinFill=uniform(0)
+  sky.colorNode=cabin(light.indirect(normalWorld),positionWorld,normalWorld,
+    light.axle,light.axes,light.grade,light.cabinFill).mul(.72).add(direct)
   scene.add(sky)
   const module=device.createShaderModule({label:'Irradiance / 128 directions',code:source})
   const pipeline=device.createComputePipeline({layout:'auto',compute:{module,entryPoint:'main'}})

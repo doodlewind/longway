@@ -1,33 +1,97 @@
 import * as T from 'three/webgpu'
-import {cubeTexture,reflectVector,texture} from 'three/tsl'
+import {texture} from 'three/tsl'
+import {artwork,turned} from './trim.js'
 import {piece,block} from './automobile.js'
+import {basketweave} from './switches.js'
 
-// Screen print under the glass of a two-band receiver. The indicator
-// and the push-buttons sit in front of the printed frequencies.
-function dial(cube){
-  const canvas=document.createElement('canvas')
-  canvas.width=1024;canvas.height=256
-  const g=canvas.getContext('2d')
-  g.fillStyle='#121419';g.fillRect(0,0,1024,256)
-  g.fillStyle='#e2dac0';g.textAlign='center'
-  for(const [y,band,start,step] of [[61,'FM',88,2],[189,'AM',55,10]]){
-    g.font='bold 28px Arial';g.fillText(band,60,y)
-    g.font='32px Arial'
-    for(let i=0;i<=100;i++){
-      const x=126+i*8.54
-      const leg=i%10===0?35:i%5===0?24:13
-      if(i%10===0)g.fillText(String(start+step*i/10),x,y)
-      g.fillRect(x-1,y<80?74:146-leg,2,leg)
+// The radio glass sits proud of its silk-screened scale and the AM/FM
+// buttons carry their own tiny plated letters.
+function dial(light){
+  const scale=artwork(1024,320,g=>{
+    const bed=g.createLinearGradient(0,0,0,320)
+    bed.addColorStop(0,'#100f0c')
+    bed.addColorStop(.6,'#3b3125')
+    bed.addColorStop(1,'#15110f')
+    g.fillStyle=bed;g.fillRect(0,0,1024,320)
+    g.fillStyle='#f3eac9';g.textAlign='center'
+    for(const [i,band] of ['L','M','K','U'].entries()){
+      const y=61+i*67
+      g.font='600 48px Arial'
+      for(const x of [44,980])g.fillText(band,x,y)
+      g.font='bold 33px Arial'
+      const marks=[[16,18,20,22,24,26],[55,65,80,100,130,160],
+        [49,41,31,25,19,16],[104,101,98,95,92,89]][i]
+      for(let j=0;j<=50;j++){
+        const x=109+j*16.1
+        if(j%10===0)g.fillText(String(marks[j/10]),x,y-7)
+        g.fillRect(x-1,y-1,2,j%10===0?25:j%5===0?16:10)
+      }
+      g.fillRect(80,y-2,863,2)
     }
+  })
+  const glass=new T.MeshBasicNodeMaterial()
+  glass.colorNode=texture(scale).rgb.mul(.261).add(light.polish(2.6,.061,.13))
+  return glass
+}
+
+function radio(dash,{metal,satin,bakelite,pad,diamond},light){
+  const x=.046
+  // Return the chrome edge around the dial and its push-button well.
+  block(dash,bakelite,x,.655,-.291,.112,.054,.009,.004)
+  block(dash,metal,x,.655,-.285,.109,.052,.009,.004)
+  block(dash,satin,x,.655,-.281,.105,.048,.004,.002)
+  block(dash,bakelite,x,.655,-.279,.101,.044,.003,.00143)
+  piece(dash,new T.PlaneGeometry(.098,.029),dial(light),x,.662,-.2773)
+  block(dash,diamond,x+.011,.662,-.277,.00086,.029,.00044,.0002)
+  for(const s of [-1,1]){
+    const dx=x+s*.074
+    turned(dash,bakelite,dx,.656,-.294,[[0,-2],[17,0],[17,2],[14,5],[6,6],[6,16],[0,16]])
+    turned(dash,metal,dx,.656,-.294,[[10,3],[13,5],[13,6],[10,7],[0,7]])
+    turned(dash,pad,dx,.656,-.294,[[0,9],[13,9],[15,10],[15.4,12],[15.6,19],
+      [15.1,21],[14,22],[10,22.9],[0,23.5]])
   }
-  g.fillRect(49,115,944,2)
-  g.font='small-caps 26px Georgia';g.fillText('Endless Road',520,236)
-  const plate=new T.CanvasTexture(canvas)
-  plate.colorSpace=T.SRGBColorSpace
-  plate.anisotropy=4
-  const m=new T.MeshBasicNodeMaterial()
-  m.colorNode=texture(plate).rgb.mul(.36).add(cubeTexture(cube,reflectVector,2.3).rgb.mul(.016))
-  return m
+  const caps='LMKUU'
+  const mark=artwork(960,96,g=>{
+    const alloy=g.createLinearGradient(0,0,0,96)
+    for(const [v,col] of [[0,'#645343'],[.17,'#a69c89'],[.7,'#817b6c'],[1,'#5d5951']])alloy.addColorStop(v,col)
+    g.fillStyle=alloy;g.fillRect(0,0,960,96)
+    g.fillStyle='#0b1016'
+    g.font='600 89px Arial';g.textAlign='center'
+    for(let j=0;j<5;j++)g.fillText(caps[j],96+j*192,82)
+  })
+  const lettering=new T.MeshBasicNodeMaterial()
+  lettering.colorNode=texture(mark).rgb.mul(.201).add(light.polish(2.36,.013,.052))
+  for(let i=0;i<5;i++){
+    const dx=x+(i-2)*.019
+    const z=i===3?-.2701:-.2658
+    block(dash,metal,dx,.64,z-.008,.0182,.0117,.018,.00147)
+    block(dash,bakelite,dx,.64,z+.00153,.0174,.0104,.0029,.001)
+    const face=new T.PlaneGeometry(.0157,.0083),uv=face.attributes.uv
+    for(let j=0;j<4;j++)uv.setX(j,(i+uv.getX(j))/5)
+    piece(dash,face,lettering,dx,.64,z+.00331)
+  }
+  // Auxiliary controls flank the plated cigar lighter above the radio.
+  for(const [i,dx] of [[-1,.014],[0,.057],[1,.1]]){
+    const z=-.291
+    turned(dash,metal,dx,.726,z,[[0,-2],[i?9:13,0],[i?9:12,2],[6,4],[6,12],[0,12]])
+    turned(dash,bakelite,dx,.726,z,[[0,7],[8,7],[10,8],[10,15],[9,16],[6,16.7],[0,16.8]])
+    if(i)turned(dash,satin,dx,.726,z,[[1,16.8],[2,16.8],[2,17.5],[1,17.6],[1,16.8]],16)
+  }
+}
+
+function air(dash,{bakelite,satin,metal,pad,diamond}){
+  const x=-.124
+  block(dash,metal,x,.661,-.292,.142,.046,.01,.005)
+  block(dash,bakelite,x,.661,-.287,.139,.043,.004,.002)
+  block(dash,satin,x,.661,-.285,.134,.039,.002,.001)
+  for(let i=-1;i<=1;i++){
+    const y=.661+i*.012,dx=x+[.012,-.036,-.018][i+1]
+    block(dash,bakelite,x,y,-.283,.126,.0086,.0025,.00122)
+    block(dash,metal,dx,y,-.276,.015,.003,.019,.001)
+    block(dash,i===-1?diamond:pad,dx,y,-.265,.021,.0087,.011,.003)
+    for(let j=-4;j<=4;j++)block(dash,bakelite,dx+j*.00191,y,-.2596,.0006,.0057,.00058,.00028)
+  }
+  for(let j=0;j<3;j++)block(dash,metal,x+.041+.003*j,.674,-.2815,.00084,.0026+.0015*j,.00075,.000365)
 }
 
 // Separate raised, bevelled numerals on the glovebox. Use the same
@@ -49,38 +113,30 @@ function emblem(group,metal,bakelite){
   }
 }
 
-export function fascia(dash,{satin,pad,metal,bakelite,diamond},cube){
+export function fascia(dash,materials,light){
+  const {pad,metal,bakelite}=materials
+  const cloth=basketweave(light)
   const disc=(m,x,y,z,r,d)=>{
     const o=piece(dash,new T.CylinderGeometry(r,r,d,32),m,x,y,z)
     o.rotation.x=Math.PI/2
   }
   block(dash,bakelite,0,.699,-.378,1.316,.21,.089,.016)
-  block(dash,satin,0,.656,-.31,1.304,.119,.032,.007)
-  block(dash,pad,0,.572,-.311,1.315,.064,.099,.028)
-  block(dash,bakelite,0,.725,-.319,1.301,.026,.054,.007)
-  block(dash,metal,0,.715,-.292,1.279,.0028,.003,.0013)
-  block(dash,bakelite,.365,.654,-.293,.451,.112,.0031,.002)
-  block(dash,satin,.365,.654,-.2915,.446,.107,.0034,.0012)
+  block(dash,cloth,0,.658,-.31,1.302,.091,.032,.009)
+  block(dash,pad,0,.575,-.305,1.315,.077,.103,.032)
+  block(dash,pad,0,.729,-.318,1.301,.057,.054,.009)
+  block(dash,pad,.317,.802,-.37,.654,.124,.108,.032)
+  block(dash,bakelite,.317,.76,-.314,.636,.005,.008,.0025)
+  for(const y of [.612,.704]){
+    block(dash,bakelite,0,y,-.294,1.296,.008,.005,.002)
+    block(dash,metal,0,y,-.291,1.291,.0045,.004,.0019)
+  }
+  block(dash,bakelite,.365,.658,-.293,.451,.088,.0031,.002)
+  block(dash,cloth,.365,.658,-.2915,.446,.085,.0034,.0012)
   disc(metal,.358,.726,-.289,.0094,.007)
   disc(bakelite,.358,.726,-.284,.007,.003)
   block(dash,metal,.358,.726,-.282,.0105,.0014,.0009,.0003)
   emblem(dash,metal,bakelite)
 
-  block(dash,bakelite,.016,.665,-.286,.196,.073,.021,.007)
-  block(dash,metal,.016,.665,-.279,.192,.07,.022,.005)
-  block(dash,bakelite,.016,.665,-.267,.185,.062,.012,.005)
-  block(dash,satin,.016,.675,-.261,.129,.034,.004,.002)
-  piece(dash,new T.PlaneGeometry(.126,.031),dial(cube),.016,.675,-.2587)
-  block(dash,diamond,.033,.675,-.2577,.0012,.029,.00084,.00036)
-  for(let x of [-.06,.092]){
-    disc(metal,x,.665,-.259,.014,.007)
-    disc(bakelite,x,.665,-.249,.012,.017)
-    disc(metal,x,.665,-.24,.008,.0017)
-    disc(satin,x,.665,-.239,.0066,.0008)
-  }
-  for(let i=-2;i<=2;i++){
-    const x=.016+i*.021
-    block(dash,metal,x,.646,-.26,.0202,.012,.007,.0013)
-    block(dash,bakelite,x,.646,-.252,.0183,.0104,.018,.002)
-  }
+  air(dash,materials)
+  radio(dash,materials,light)
 }

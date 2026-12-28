@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import {route,frame} from './route.js'
 import {stance} from './stance.js'
 const axis=new T.Vector3(0,1,0)
-const focus=new T.Vector3()
+const focus=new T.Vector3(),relative=new T.Quaternion()
 export function frameCar(camera,state,shot={}){
   const {s,offset=0}=state,r=frame(s)
   camera.near=state.cockpit?.026:.059
@@ -28,8 +28,10 @@ export function frameCar(camera,state,shot={}){
     camera.rotation.set(plane.pitch+nod,plane.yaw,plane.bank+roll,'YXZ')
     camera.position.applyEuler(camera.rotation)
     camera.position.x+=r.x+offset;camera.position.y+=plane.base;camera.position.z+=(state.origin||0)-s
+    if(shot.gaze)relative.copy(camera.quaternion).multiply(shot.gaze)
     camera.rotation.x+=tilt
     camera.rotation.y+=turn
+    if(shot.gaze)camera.quaternion.slerp(relative,1-shot.settle)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     return

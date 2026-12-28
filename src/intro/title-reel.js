@@ -1,0 +1,64 @@
+// Own the transferable surfaces. The WebGPU canvas always stays on the
+// document thread and remains the first canvas in the DOM.
+export function titleReel(root){
+  let plot=root.querySelector('.plot'),solid=root.querySelector('.solid')
+  let worker,local,closed=false,latest,serial=0
+  const waiting=new Map()
+  function complete(ticket){
+    for(const [k,resolve] of waiting)if(k<=ticket){resolve();waiting.delete(k)}
+  }
+  function notify(event){
+    if(closed)return
+    if(event.type==='fallback'){
+      console.warn('Intro running in raster mode.',event.message)
+      return
+    }
+    // Leave the 3D surface composited behind the opaque raster until
+    // its first exposure has reached the document.
+    plot.hidden=event.solid
+    root.classList.add('exposed')
+    complete(event.ticket)
+  }
+  async function fallback(){
+    worker?.terminate()
+    worker=null
+    const {animator}=await import('./animation.js')
+    if(closed)return
+    // A transferred canvas cannot be taken back, even after a worker
+    // import failed. Replace the pair before drawing the local version.
+    const renew=canvas=>{
+      const fresh=canvas.cloneNode(false)
+      canvas.replaceWith(fresh)
+      return fresh
+    }
+    plot=renew(plot);solid=renew(solid)
+    local=animator({plot,solid},notify)
+    if(latest)await local.sync(latest)
+  }
+  try{
+    if(!plot.transferControlToOffscreen)throw Error('Local canvas')
+    worker=new Worker(new URL('./eras.worker.js',import.meta.url),{type:'module'})
+    worker.onmessage=({data})=>notify(data)
+    worker.onerror=event=>{event.preventDefault();fallback()}
+    const a=plot.transferControlToOffscreen(),b=solid.transferControlToOffscreen()
+    worker.postMessage({plot:a,solid:b},[a,b])
+  }catch{fallback()}
+  return {
+    sync(clock,wait=false){
+      if(closed)return
+      latest={...clock,ticket:++serial}
+      const painted=wait?new Promise(resolve=>waiting.set(serial,resolve)):null
+      if(worker)worker.postMessage(latest)
+      else local?.sync(latest)
+      return painted
+    },
+    finish(){
+      if(closed)return
+      closed=true
+      worker?.terminate()
+      local?.stop()
+      plot.remove();solid.remove()
+      complete(Infinity)
+    }
+  }
+}

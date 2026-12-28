@@ -4,7 +4,7 @@ import {stopwatch,compileView} from './gpu.js'
 import {motion,temporal} from './temporal.js'
 import {prepare} from './world.js'
 import {frameCar} from './lens.js'
-import {exposure,optics,shadowTravel} from './optics.js'
+import {sealFilter,optics,shadowTravel} from './optics.js'
 import {sunSample} from './develop.js'
 import {pixels} from './cadence.js'
 import {TILE} from './route.js'
@@ -69,8 +69,7 @@ function createView(world,width,height){
   async function preflight(v,shot,report=()=>{}){
     await stream(v.s,true,(n,total)=>report('chunks',n,total))
     await report('probe')
-    const progress=t=>report('shaders',t,1)
-    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,progress))
+    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,report))
   }
   async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
     const start=performance.now()
@@ -89,10 +88,19 @@ function createView(world,width,height){
     const plan=still?
       {full:refresh,work:0,detail:0,face:null,mirror:refresh&&v.cockpit,wing:refresh,water:refresh}:
       budget.next(profile.scale,pending,cut,refresh,v.cockpit)
+    // A parked camera can pan without moving the vehicle, the probe
+    // or either mirror. The cut has already populated all three. Keep
+    // drawing the lake through the moving lens once the driver looks up.
+    if(shot.parked&&!plan.full&&!cut&&!still){
+      plan.face=null
+      plan.mirror=plan.wing=false
+      if(shot.enclosed)plan.water=false
+    }
     profile.work=world.light.work=plan.work
     world.light.detail=plan.detail
     world.update(v,v.time,still&&sunSample(still.index),preflight?'preflight':refresh?'start':null)
     shadowTravel(world.sun.travel,world.auto.car.quaternion,v.speed,shutter)
+    camera.far=shot.enclosed?2.85:41000
     frameCar(camera,v,shot)
     const primary=frame
     // A quality switch allocates a new probe. Even a cabin cut that
@@ -101,7 +109,14 @@ function createView(world,width,height){
       world.reflect()
       if(!preflight)world.reflect()
     }else if(plan.face!==null)world.reflect(faces[plan.face])
-    if(plan.mirror||plan.wing)world.auto.dash.reflect(renderer,scene,plan.wing,plan.mirror)
+    if(preflight&&v.cockpit){
+      // Let the loader report the actual work for each hidden mirror
+      // view. Running frames still share a single visibility change.
+      await preflight('rear')
+      world.auto.dash.reflect(renderer,scene,false,true)
+      await preflight('wing')
+      world.auto.dash.reflect(renderer,scene,true,false)
+    }else if(plan.mirror||plan.wing)world.auto.dash.reflect(renderer,scene,plan.wing,plan.mirror)
     const reuse=!still&&meter.view.reuse(frame,plan.full||cut,v.speed,dt)
     const water=still&&!refresh?undefined:world.reflection.draw(camera,!plan.water||reuse)
     if(water&&!still)meter.view.drawn=frame
@@ -115,12 +130,14 @@ function createView(world,width,height){
     // The aggregate passes through several pixels during one exposure.
     // Widen its filter gradually with shutter travel, leaving the painted
     // lines, binder repairs, mirrors and stopped car at their own scales.
-    const travel=Math.abs(v.speed)*shutter*exposure
-    world.light.sealBlur.value=Math.min(1.68,Math.log2(1+4.87*travel))
+    world.light.sealBlur.value=sealFilter(v.speed,shutter)
     const {shell}=world.auto.dash
     const cropped=shell.primary(camera,shot)
     try{
-      if(preflight)await temporalPass.compile(scene,camera,preflight)
+      if(preflight){
+        await temporalPass.compile(scene,camera,t=>preflight('shaders',t,1))
+        await preflight('frame')
+      }
       temporalPass.draw(scene,camera,dt,cut,shutter,v.speed,v.origin,optics(shot,camera.aspect),still)
     }finally{
       if(cropped)shell.restore()

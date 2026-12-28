@@ -80,11 +80,43 @@ def wheels():
             roll('tyre',stem,a,[(6,48),(5.4,60),(4.8,67),(3.7,74),(.01,74)],n=10,group=name)
             roll('enamel',stem,a,[(4.8,67),(4.7,76),(3.8,77),(.01,77)],n=10,group=name)
 
+def cushion(x):
+    # Front edge rolls down over the pan. Continue the nine backrest
+    # pleats round the nose with narrow pressed seams between them.
+    box('leather',[x,411,100],[487,103,486],42,n=3)
+    yz=curve((403,-136),(428,-146),(477,-143),(506,-117),(518,-71),
+             (515,-5),(506,81),(500,145),(502,213),(506,271),
+             (488,311),(427,320),(403,307),n=31,smooth=False)
+    y,z=yz.T
+    normal=unit(np.stack((np.gradient(z),-np.gradient(y)),axis=1))
+    u=np.array([-18.5,-17.2,-14.2,-8,0,8,14.2,17.2,18.5])
+    a=abs(u/18.5)
+    for k in range(-4,5):
+        relief=2.3-7.4*a**6+.4*sin(z[:,None]*.068+k)*(1-a)
+        patch('hide',vec(x+k*37+u,y[:,None]+normal[:,0:1]*relief,
+                         z[:,None]+normal[:,1:]*relief),[0,1,0])
+    for side in (-1,1):
+        # Profile of the smooth bolster from the inside welt to the pan.
+        section=curve((166.5,-5.1),(169,2),(177,8),(199,14),(224,11),
+                      (241,1),(251,-23),(251,-56),(234,-70),n=17,smooth=False)
+        width,h=section.T
+        crown=sm(-133,-21,z)*sm(308,148,z)
+        # Sink the raised edge gently into the rolled lip.
+        relief=h[None,:]+sm(166,202,width)*crown[:,None]*8
+        bx=x+side*(width-sm(181,250,width)*sm(-58,-146,z)[:,None]*14)
+        fold=sm(-3,-67,h)
+        by=lerp(y[:,None]+normal[:,0:1]*np.maximum(relief,-8),
+                416+.19*(y[:,None]-416),fold)
+        bz=lerp(z[:,None]+normal[:,1:]*np.maximum(relief,-8),
+                90+.86*(z[:,None]-90),fold)
+        patch('leather',vec(bx,by,bz),[0,1,0])
+        tube('hide',vec(x+side*167.2,y+normal[:,0]*.9,z+normal[:,1]*.9),2.1,6,up=[1,0,0])
+
 def interior():
     for s in (-1,1):
         x=337*s
         # Front seats, pronounced bolsters and pleated backs
-        box('leather',[x,434,108],[510,146,508],68,n=4)
+        cushion(x)
         tilt=.237
         R=np.array([[1.,0.,0.],[0.,cos(tilt),sin(tilt)],[0.,-sin(tilt),cos(tilt)]])
         def seatpart(mat,off,size,r):
@@ -112,14 +144,22 @@ def interior():
     box('rubber',[0,1262,-127],[54,18,43],7)
     tube('steel',curve((0,1263,-122),(-2,1240,-137),(-7,1222,-174),(-14,1203,-191),n=12),6.2)
     bead('steel',[-14,1200,-191],None,[11,12,11],n=11)
-    box('rubber',[-14,1179,-187],[209,66,22],10,n=4)
+    box('rubber',[-14,1179,-187],[209,66,22],10,n=4,group='mirrorGlass')
     box('mirror',[-14,1179,-175],[197,54,8],4,group='mirrorGlass')
-    box('rubber',[-14,1146,-181],[32,13,13],4)
-    # Exterior view of the wooden steering rim. Live instruments are separate.
+    box('rubber',[-14,1146,-181],[32,13,13],4,group='mirrorGlass')
+    # Exterior view of the four-spoke wheel and butterfly horn pad.
     c=np.array([-322,790,-151])
     a=unit(np.array([0,.46,1.]))
-    roll('wood',c,a,[(188+14*cos(v),14*sin(v)) for v in span(0,pi*2,15)],n=57,group='steering')
+    roll('leather',c,a,[(188+12*cos(v),13*sin(v)) for v in span(0,pi*2,15)],n=57,group='steering')
     roll('leather',c,a,[(.1,-236),(41,-218),(48,14),(43,23),(.1,26)],n=28,group='steering')
-    for d in [-1,0,1]:
-        off=np.array([d*.997,-1 if d==0 else -.14,0 if d!=0 else .46])
-        tube('steel',np.array([c,c+unit(off)*188]),14,9,group='steering')
+    up=unit(np.array([0,1.,-.46]))
+    across=np.array([1.,0.,0.])
+    frame=np.array([across,up,a])
+    box('leather',c+a*32,[79,64,28],8,group='steering',basis=frame)
+    for sign in [-1,1]:
+        for d in [-1,1]:
+            axis=unit(across*sign+up*d*.293)
+            basis=np.array([axis,np.cross(a,axis),a])
+            box('leather',c+axis*104+a*13,[165,29,13],5,group='steering',basis=basis)
+            box('leather',c+axis*65+a*34,[100,29,19],5,group='steering',basis=basis)
+        box('rubber',c+across*116+a*32,[12,94,19],4,group='steering',basis=frame)

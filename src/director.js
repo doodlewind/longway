@@ -4,6 +4,15 @@ export const lenses=['Cinema','Chase','Driver','Bonnet','Touring','Portrait']
 export const opening={back:9.13,height:1.59,side:2.34,aim:.874,tilt:-.024,fov:31}
 const chase={back:8.65,height:1.97,side:.7,aim:.371,tilt:.036,fov:36.5}
 const driver={cockpit:true}
+// The last head movement and the Driver camera use the same eye. In
+// portrait, centre the tachometer unless the car has a moving selector.
+// Fit the whole gate once, without following individual hand movements.
+export function driverView(aspect,{shift}={}){
+  const q=smooth(1.43,.42,aspect)
+  const gate=shift==null?0:q
+  return {cockpit:true,side:-.322+.237*gate,turn:-.017*gate,tilt:-.195-.012*gate,
+    back:.253-.026*q+.022*gate,height:1.087-.002*q-.029*gate,fov:73.5+5*q+7.5*gate}
+}
 // The horizon sits just below centre, with both wings at the lower corners.
 // Keep this rig shared with the Mount Cook photographic comparison.
 export const bonnet={back:-.674,side:-.22,aim:-.22,height:1.153,tilt:.066,fov:54,forward:true}
@@ -183,8 +192,11 @@ export class Director {
         shot.tilt+=raise/shot.back
       }
     }else{
-      shot.turn=v.steer*-.24
-      if(shot.cockpit)shot.tilt=-.143-v.nod*.26
+      if(shot.cockpit){
+        Object.assign(shot,driverView(aspect,v))
+        shot.tilt-=v.nod*.26
+      }
+      shot.turn=(shot.turn||0)-v.steer*.24
     }
     // Retain the full car on narrow windows. A modest lens shift keeps
     // small screens usable without dramatic wide-angle distortion.
@@ -201,9 +213,9 @@ export class Director {
       shot.tilt*=back/shot.back
       const factor=1.61*(1-.323*q)/aspect
       shot.fov=Math.min(86,360/Math.PI*Math.atan(Math.tan(shot.fov*Math.PI/360)*factor))
-    }else if(aspect<1.52){
+    }else if(!shot.cockpit&&aspect<1.52){
       const q=clamp((1.52-aspect)/.94)
-      if(!shot.cockpit&&!shot.forward){
+      if(!shot.forward){
         shot.side*=1-.53*q;shot.aim*=1-.72*q
         shot.back*=1+.245*q
       }

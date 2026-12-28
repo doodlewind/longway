@@ -10,14 +10,18 @@ const align=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.atan(.46)-
 
 // WebGPU sun, surface, normals and motion vectors all use the same
 // weights. The unused part of the blend belongs to the fixed torso.
+// Upper arm and forearm on each side, then left and right palms.
+// Keep this count shared by the surface, shadow and velocity passes.
+export const armSlots=6
 export const armShader=`
-fn driveArm(p:vec4f,w:vec4f,upperL:mat4x4f,foreL:mat4x4f,upperR:mat4x4f,foreR:mat4x4f,hand:mat4x4f)->vec3f{
+fn driveArm(p:vec4f,w:vec4f,upperL:mat4x4f,foreL:mat4x4f,upperR:mat4x4f,foreR:mat4x4f,
+            left:mat4x4f,right:mat4x4f)->vec3f{
   let still=1.-dot(w.xyz,vec3f(1.));
-  var v=still*p.xyz+w.z*(hand*p).xyz;
+  var v=still*p.xyz;
   if(w.w<.5){
-    v+=w.x*(upperL*p).xyz+w.y*(foreL*p).xyz;
+    v+=w.x*(upperL*p).xyz+w.y*(foreL*p).xyz+w.z*(left*p).xyz;
   }else{
-    v+=w.x*(upperR*p).xyz+w.y*(foreR*p).xyz;
+    v+=w.x*(upperR*p).xyz+w.y*(foreR*p).xyz+w.z*(right*p).xyz;
   }
   return v;
 }`
@@ -25,7 +29,7 @@ fn driveArm(p:vec4f,w:vec4f,upperL:mat4x4f,foreL:mat4x4f,upperR:mat4x4f,foreR:ma
 // Two-link inverse kinematics in the packed mesh's coordinates. The
 // elbow is the intersection of spheres about the shoulder and wrist.
 // The pole keeps it outside the chest as the hand crosses the wheel.
-function arm([shoulder,elbow,wrist],side){
+export function arm([shoulder,elbow,wrist],side){
   const upper=elbow.clone().sub(shoulder),fore=wrist.clone().sub(elbow)
   const a=upper.lengthSq(),b=fore.lengthSq()
   upper.normalize();fore.normalize()
@@ -52,6 +56,7 @@ function arm([shoulder,elbow,wrist],side){
     // Share the palm's axial rotation with the forearm. Keep the wrist
     // free to flex without collapsing the entire shirt cuff at the joint.
     twist.copy(direction).invert().premultiply(rotation)
+    if(twist.w<0)twist.set(-twist.x,-twist.y,-twist.z,-twist.w)
     const roll=2*Math.atan2(twist.x*aim.x+twist.y*aim.y+twist.z*aim.z,twist.w)
     direction.premultiply(twist.setFromAxisAngle(aim,roll*.54))
     sleeve.compose(bend,direction,one).multiply(fromElbow)
@@ -73,5 +78,6 @@ export function gripPose(mesh){
     palm.compose(inside?driver:start,rotation,scale.setScalar(inside?rimRadius/.188:1)).multiply(centre)
     left(pose[0],pose[1],palm,rotation,angle)
     right(pose[2],pose[3],palm,rotation,angle)
+    pose[5]?.copy(palm)
   }
 }

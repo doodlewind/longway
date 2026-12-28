@@ -457,6 +457,7 @@ export function water(scene,a,l,cube,renderer,rich){
   const bar=texture(a.soundings,barUV.clamp(.001,.999)).bias(-.73).gb
   const airMap=texture(l.lut)
   mat.colorNode=glacial(positionWorld,cameraPosition,st,n,l.dir,l.gold,reflected,coarse,fine,varying(elevationData),sounding,bed,l.visibility(positionWorld,n),wind,gust,silt,flow,vec4(surf,varying(shore).y),raft,station,bar,l.ocean,airMap,sampler(airMap))
+  mat.colorNode=l.aerial.mix(vec3(.103,.262,.294),mat.colorNode)
   const patches=new Map()
   function install(data){
     const old=patches.get(data.id)

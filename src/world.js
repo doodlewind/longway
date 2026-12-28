@@ -196,6 +196,7 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
     light.origin.value=origin
     if(!preflight)pavementCache.update(s)
     light.update(r,s,time,jitter,preflight)
+    light.cabinFill.value=state.cockpit?(state.open?.28:1):0
     auto.update(state,r)
     // A late worker or a seek can land anywhere in a tile. Keep
     // staging plants until ready, even in the second half. On arrival

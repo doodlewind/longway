@@ -593,5 +593,8 @@ export function temporal(renderer,width,height,auto,motionData,mist){
   // Discard one covered frame before repeating a full cut. Keep the same
   // subpixel position, contact sampling, grain and history destination.
   function discard(){if(frame)frame--}
-  return {draw,compile,discard,size,dispose,stock,get image(){return current},get frames(){return frame}}
+  function shadeInsert(image,camera,index){
+    contact.create(image).draw(camera,index,image.viewport.w)
+  }
+  return {draw,compile,discard,size,dispose,stock,shadeInsert,get image(){return current},get frames(){return frame}}
 }

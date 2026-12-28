@@ -482,8 +482,18 @@ def body():
             y=np.stack([y0,np.minimum(y0-1.,inset)])
             patch('ivory',vec(s*(sideX(y0,z)-23),y,z),[s,0,0])
             box('black',[s*568,344 if d<0 else 415,d*1647],[130,146,209],59)
-    # Tank cap on the driver's front wing
-    a=span(0,pi*2,40);z=-809+90*cos(a);x=698+46*sin(a)
-    y=wing(z)-193*(1-sqrt(1-np.clip((x-shoulder(z))/(breadth(z)-shoulder(z)),0,1)**2))
-    y=np.where(x<shoulder(z),hoodBand((x-bonnet(z))/(shoulder(z)-bonnet(z)),z)[1],y)
-    tube('shut',vec(-x,y+.3,z),1.6,6)
+    # Fuel flap on the driver's wing. Across the crown the pressing
+    # changes from the bonnet return to a section of varying depth.
+    # Invert that very section so the outer gap stays above the skin.
+    a=span(0,2*pi,65)
+    z=-809+87*cos(a)*(1+.12*sin(a)**2)
+    x=703+48*sin(a)*(1+.17*cos(a)**2)
+    top=wing(z)
+    lo,hi=top-82,top
+    for _ in range(14):
+        mid=(lo+hi)*.5
+        outside=sideX(mid,z)>x
+        lo,hi=np.where(outside,mid,lo),np.where(outside,hi,mid)
+    t=(x-bonnet(z))/(sideX(top,z)-bonnet(z))
+    y=np.where(t<1,hoodBand(t,z)[1],(lo+hi)*.5)
+    tube('shut',vec(-x,y+.43,z),1.59,8,up=[0,1,0])

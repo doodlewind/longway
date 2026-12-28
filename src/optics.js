@@ -6,6 +6,7 @@ const gate=.036
 // A 180 degree shutter at 24 frames/s. Use the same exposure for
 // the film, screen motion, wheel rotation and shadows on the paint.
 export const exposure=1/48
+export const sealFilter=(speed,strength=1)=>Math.min(1.68,Math.log2(1+4.87*Math.abs(speed)*strength*exposure))
 export function shadowTravel(target,orientation,speed=0,strength=1){
   return target.set(0,0,-speed*strength*exposure).applyQuaternion(orientation)
 }
@@ -15,6 +16,7 @@ const closed=Object.freeze({distance:0,pupil:0,spread:0})
 
 export function optics(shot={},aspect=16/9){
   const {forward,cockpit,back=9.58,height=1.78,side=1.88,aim=.63,tilt=-.012,fov=36}=shot
+  if(shot.depth)return shot.depth
   if(forward||cockpit||shot.aperture===0)return closed
   // Deep focus for road coverage. Open the iris smoothly as the
   // portrait lens closes in on the driver and near wing.

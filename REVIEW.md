@@ -4,7 +4,13 @@
 
 The road runs from a tussock valley to the coast. It is a fictional drive. The ice, drainage and scree draw on New Zealand survey data. The limestone spires draw on survey data from Sassolungo. The road alignment, scale changes and order of the views were composed for the drive.
 
-## How to read the comparisons
+## The v2 opening and cockpit
+
+[Eight eras of the same curve](film/evolution.jpg) · [Phone, key and windscreen](film/reveal.jpg) · [Six angles of the shell](film/studio.jpg)
+
+The opening sheets show the game's own frames at 24 fps. The six studio angles leave the driver, rack and luggage off to show the wings, roof, glass and engine lid. The [body study](tools/coachwork/README.md) records dimensions and comparisons against the photographs. To reproduce the opening, see [the film notes](tools/INTRO.md).
+
+## How to read the v1 comparisons
 
 Each row shows the same camera and station. The first column uses the offline film renderer. The other two use the live renderer after 24 moving exposures. One samples a 1920 × 1080 primary image. The other samples 960 × 540 before reconstructing a 1920 × 1080 picture. The live captions come from the render traces. The game adjusts sampling between these limits under load on a 1080p display at High.
 

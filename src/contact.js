@@ -124,15 +124,21 @@ export function contactPass(renderer){
       const b=group(expand,[depth,{buffer:camera},view(out),view(target.texture),view(scratch)])
       return [[trace,a,16],[expand,b,8]]
     }
-    function draw(lens,frame){
+    function draw(lens,frame,resolveHeight=0){
       steps??=prepare()
-      data.set([lens.near,lens.far,2/(h*lens.projectionMatrix.elements[5]),frame%16])
+      data.set([lens.near,lens.far,2/((resolveHeight||h)*lens.projectionMatrix.elements[5]),frame%16])
       device.queue.writeBuffer(camera,0,data)
       const batch=device.createCommandEncoder({label:'Ground contact'})
       for(const [pipe,bind,span] of steps){
         const pass=batch.beginComputePass()
         pass.setPipeline(pipe);pass.setBindGroup(0,bind)
         pass.dispatchWorkgroups(Math.ceil(w/span),Math.ceil(h/span));pass.end()
+      }
+      // A centred insert viewport can feed another lens. Keep its
+      // original texture binding intact for the screen and the GPU cache.
+      if(resolveHeight){
+        batch.copyTextureToTexture({texture:renderer.backend.get(out).texture},
+          {texture:renderer.backend.get(target.texture).texture},[w,h])
       }
       device.queue.submit([batch.finish()])
       return out

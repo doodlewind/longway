@@ -35,5 +35,10 @@ export function cabinLight(body,cube){
     const strength=window.mul(.923).add(.077).mul(grazing.mul(edge).add(base))
     return glare.mul(strength)
   }
-  return {open,polish}
+  // A broad reflection of sky and asphalt lifts the grain in the
+  // lining. Both readings follow the sun and fade out in the tunnels.
+  const sky=cubeTexture(cube,vec3(.073,.977,-.196),5.81).rgb
+  const asphalt=cubeTexture(cube,vec3(.065,-.988,-.126),5.81).rgb
+  const bounce=sky.mul(vec3(.56,.47,.391)).add(asphalt.mul(vec3(.65,.571,.48)))
+  return {open,polish,bounce}
 }

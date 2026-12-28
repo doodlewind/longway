@@ -168,14 +168,31 @@ export class Sound {
     const t=this.ctx.currentTime
     envelope(this.master.gain,this.enabled&&!this.stopped?this.gain:0,t,.036)
     envelope(this.music.gain,this.level*.692,t)
-    if(this.env)envelope(this.env.gain,this.nature,t)
+    if(this.env)envelope(this.env.gain,this.screening?0:this.nature,t)
+  }
+  // The prologue and drive share a master and a single unlocked
+  // AudioContext. Park a playing record at its current groove on replay.
+  titles(on){
+    this.screening=on
+    if(on){
+      this.version++
+      this.pending=undefined
+      if(this.live)this.offset=clamp(this.ctx.currentTime-this.live.since,0,this.live.duration-.01)
+      this.stopOld(.18)
+    }else if(this.ctx){
+      // A muted replay may have opened the shared context for the
+      // first time. The next unmute must find a complete driving mix.
+      this.open()
+      if(this.enabled&&this.radio&&!this.live&&!this.loading)this.play(this.index,this.offset,1.7)
+    }
+    this.adjust()
   }
   toggle(on=!this.enabled) {
     this.enabled=on
     if(on){
       if(!this.ctx)this.open()
       if(!this.stopped&&this.ctx.state!=='running')this.ctx.resume().catch(e=>this.error(e))
-      if(!this.live&&this.radio&&!this.loading)this.play(this.index,this.offset,.9)
+      if(!this.screening&&!this.live&&this.radio&&!this.loading)this.play(this.index,this.offset,.9)
     }
     this.adjust()
     this.suspend()

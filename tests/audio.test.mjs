@@ -62,6 +62,26 @@ test('The loading radio can crossfade without an engine and continue into the fi
   assert.deepEqual(decoded,['daybreak','drift'])
 })
 
+test('Muting a replay before its first handoff still prepares the drive on subsequent unmute',()=>{
+  const {sound,decoded,tick}=radio()
+  const mixer=sound.env
+  sound.env=null
+  sound.radio=false
+  sound.ctx.state='running'
+  sound.adjust=()=>{}
+  sound.open=()=>{sound.env=mixer}
+  sound.titles(true)
+  sound.toggle(true)
+  sound.toggle(false)
+  assert.equal(sound.env,null)
+  sound.titles(false)
+  assert.equal(sound.enabled,false)
+  assert.deepEqual(decoded,[])
+  sound.toggle(true)
+  tick(1)
+  assert.equal(sound.env,mixer)
+})
+
 test('An unavailable track leaves the playing song and title intact without per-frame retries',async()=>{
   const {sound,tick}=radio()
   let errors=0

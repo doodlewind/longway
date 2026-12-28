@@ -20,9 +20,11 @@ def half_section(*knots):
     k=np.vstack((k[:0:-1]*[-1.,-1.,1.,1.],k))
     return CubicSpline(k[:,0],k[:,1:])
 
-bar_xy=half_section((0,0,1296,612),(.28,288,1290,614),(.461,454,1270,625),
-              (.525,505,1250,639),(.584,539,1220,647),(.643,562,1178,645),
-              (.737,594,1094,621),(.856,633,983,586),(1.,678,862,550))
+# The 1,356 mm datum is at the feet. The top of the hoop tucks
+# inboard of the vent-window posts and rolls into the backlight.
+bar_xy=half_section((0,0,1296,612),(.28,280,1290,614),(.461,427,1270,625),
+              (.525,482,1250,639),(.584,519,1220,647),(.643,542,1178,645),
+              (.737,576,1094,621),(.856,620,983,586),(1.,678,862,550))
 def bar(t,s,b):
     x,y,z=np.moveaxis(bar_xy(t),-1,0)
     return vec(s*(x-5*b*t),y-29*b*b*(1.-sm(.45,.97,t))+3*b*sm(.84,1,t),
@@ -345,7 +347,9 @@ def greenhouse():
         # Top of each door, transition from the beltline to the leather door card
         rail=sideglass(s,span(n=39),0.)
         patch('ivory',np.stack([rail+[s*9,-10,0],vec(s*640,839,rail[:,2])]),[0,1,0])
-        box('leather',[s*668,590,-16],[84,503,1150],37)
+        # The inner return sits just outboard of the 1,296 mm dash.
+        # A broader door pad would bury the fuel and headlight pulls.
+        box('leather',[s*687,590,-16],[65,503,1150],24)
         tube('leather',rail+[-s*18,-23,0],21,10)
         tube('chrome',rail+[s*7,-6,0],6,8)
         # Brushed hoop, return, inner liner and perimeter gasket

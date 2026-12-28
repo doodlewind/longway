@@ -129,6 +129,33 @@ fn bodyCoordinates(p:vec3f,m:mat4x4f)->vec3f {
 }
 `)
 
+// View from the inside of the laminated screen. Reflect a softened
+// projection of the padded top onto the glass. The lowest part of the
+// screen sees the cowl, including the dark outlines of the speaker and
+// demisters. Leave the winding lights and rear heater to the pane shader.
+const innerGlass=wgslFn(`
+fn laminated(q:vec3f,n:vec3f,ray:vec3f,m:mat4x4f,st:vec2f,wear:f32)->vec3f{
+  let d=(vec4f(ray,0.)*m).xyz;
+  let normal=(vec4f(n,0.)*m).xyz;
+  let front=step(q.z,-.054)*smoothstep(.39,.59,abs(normal.z));
+  let t=(q.y-.914)/max(.001,-d.y);
+  let top=q+d*t;
+  let pad=min(.65-abs(top.x),.182-abs(top.z+.508));
+  let face=smoothstep(-.047,.042,pad)*smoothstep(.02,.096,t)*smoothstep(.07,.31,-d.y);
+  let centre=(top.xz-vec2f(.099,-.529))/vec2f(.119,.088);
+  let speaker=1.-smoothstep(.69,1.19,length(centre));
+  let vent=smoothstep(-.021,.018,min(.02-abs(top.z+.553),.111-abs(abs(top.x)-.409)));
+  let rubber=min(min(st.x,1.-st.x)*1.21,min(st.y,1.-st.y)*.58);
+  let laminate=1.-smoothstep(.003,.028,rubber);
+  let p=vec2f(q.x,.67*st.y+.022);
+  let r=min(distance(p,vec2f(-.231,0.)),distance(p,vec2f(.285,0.)));
+  let sweep=abs(r-.411);
+  let print=(1.-smoothstep(.0008,.0057,sweep))*(.32+.68*wear);
+  let arc=sin(1571.*r+1.06*sin(373.*r));
+  let film=print*.0028+smoothstep(.374,.437,r)*wear*.0066+wear*(.0016+.0006*arc);
+  return front*vec3f(face*(1.-.47*speaker-.6*vent),laminate,film);
+}`)
+
 // The 16 mm louvre pitch on the falling engine cover can project to
 // less than two pixels. Estimate its span perpendicular to a slat.
 // This carries the same average radiance onto the bar and the gap.
@@ -298,7 +325,7 @@ export function finishes(a,cube,light,bodyMatrix){
   const occlusion=visibility.mul(.927).add(.073)
   const reflection=(rough=0,dir=reflectVector)=>{
     const ray=typeof rough==='number'&&rough>2.83?dir:pavementRay(dir,positionWorld,light.axle,light.axes,light.grade,float(probeHeight))
-    return cubeTexture(cube,ray,rough).rgb
+    return cubeTexture(cube,ray,rough).rgb.mul(light.specular)
   }
   const sky=reflection(.38)
   const shell=new T.MeshPhysicalNodeMaterial({roughness:.305,metalness:.018,side:T.DoubleSide,clearcoat:.98,clearcoatRoughness:.086})
@@ -312,6 +339,7 @@ export function finishes(a,cube,light,bodyMatrix){
   // the lower panels. Preserve a clear reflection above the beltline.
   const coatMip=varnish.y.negate().smoothstep(.023,.261).mul(low.smoothstep(.27,.69).oneMinus()).mul(1.58).add(dirt.mul(1.2)).add(.134)
   shell.emissiveNode=reflection(coatMip,varnish).mul(fresnel.mul(.83).add(.079)).add(reflection(3.5).mul(.019)).mul(shellAO).mul(dirt.oneMinus())
+  shell.clearcoatNode=light.specular.mul(.98)
   shell.clearcoatRoughnessNode=grain.r.mul(.055).add(.079).add(dirt.mul(.68))
   mat.ivory=shell
   const metal=(name,c,m,r,env=0,detail=false,specular=1)=>{
@@ -421,7 +449,9 @@ export function finishes(a,cube,light,bodyMatrix){
   const skyDust=light.shade.mul(-.923).add(1)
   const dust=texture(a.clouds,pupil.mul(1.728)).g.smoothstep(.924,.998).mul(.061).mul(skyDust)
   const bead=texture(droplets(),pupil.add(vec2(0,light.t.mul(.003).sin().mul(.011)))).rgb.mul(light.spray)
-  const coverage=bead.r.mul(.87).add(dust).mul(inside)
+  const smear=texture(a.clouds,pupil.mul(vec2(3.14,2.8))).r
+  const faint=innerGlass(relative,normalWorld,reflectVector,body,pupil,smear).mul(inside)
+  const coverage=bead.r.mul(.87).add(dust).mul(inside).add(faint.y.mul(.137)).add(faint.z)
   const trace=demister(uv(),relative.z)
   glass.opacityNode=mix(f0.add(trans).add(coverage),1,trace).clamp(0,.989)
   // Both halves of the curved rear screen start at u=0. The middle
@@ -432,7 +462,11 @@ export function finishes(a,cube,light,bodyMatrix){
   const density=low.smoothstep(.86,1.34)
   const greySky=mix(sky,vec3(sky.dot(vec3(.24,.69,.07))),.34)
   const glaze=greySky.mul(vec3(.87,1.03,.958)).mul(density.mul(.59).add(.64))
-  const radiance=glaze.mul(f0).mul(inside.mul(-.71).add(1)).add(tint).add(inside.mul(dust.mul(.33).add(bead.g.mul(.72))))
+  const etched=faint.z.add(faint.y.mul(.0035)).mul(skyDust)
+  const pad=faint.x.mul(skyDust).mul(vec3(.0091,.0081,.0076))
+  const throughPane=mix(glaze.mul(f0).mul(.29),pad,faint.x).add(etched)
+    .add(dust.mul(.33)).add(bead.g.mul(.72))
+  const radiance=mix(glaze.mul(f0),throughPane,inside).add(tint)
   glass.colorNode=mix(radiance,vec3(.058,.023,.011),trace).div(glass.opacityNode)
   mat.windows=glass
   const lens=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})

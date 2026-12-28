@@ -9,7 +9,7 @@ const shortcutList=[
   ['Steer','A D', '← →'],['Accelerate / brake','W S','↑ ↓'],['Scenic Cruise','R'],
   ['Change camera','C'],['Targa top','G'],['Pause drive','Space'],
   ['Previous / next chapter','[ ]'],['Sound','M'],['Radio / next song','J','N'],
-  ['Full screen','F'],['Show or hide controls','H'],['Performance','`']
+  ['Replay intro','I'],['Full screen','F'],['Show or hide controls','H'],['Performance','`']
 ]
 const shortcutText=shortcutList.map(([title,...keys])=>`<div><span>${title}</span>${keys.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')
 const button=(id,label,symbol,body='',extra='')=>`<button type="button" id="${id}" aria-label="${label}" title="${label}" ${extra}>${icon(symbol)}${body}</button>`
@@ -78,6 +78,8 @@ const template=`
   <section class="glass" id="panel" aria-labelledby="panel-title" hidden>
     <div class="title"><h2 id="panel-title">Settings</h2>${button('close','Close','close')}</div>
     <div id="setup">
+      ${button('replay','Replay intro','play','<span>Replay intro</span>')}
+      <hr>
       <p>1969 Porsche 912 Targa</p>
       <div class="swatches">${colours}</div>
       <button id="top" type="button" role="switch" aria-checked="false">Open roof<span class="toggle"></span></button>
@@ -139,7 +141,7 @@ export function hud(app){
   const mode=get('#pilot span'),lens=get('#lens span')
   let visible=false,locked=false,hideTimer,noteTimer,hovered=false,dragging=false,tabFocus=false
   let lastPart=-1,active=null,displayed='',muted=false
-  let taught=false,hintTimer,steering=false
+  let taught=false,hintTimer,arrival,steering=false
   function dismissHint(){
     if(hint.hidden)return
     clearTimeout(hintTimer)
@@ -177,7 +179,7 @@ export function hud(app){
     point.firstChild.style.transform='translate('+pointer.x*29+'px,'+(-pointer.speed*29)+'px)'
   }
   const notice=(text,symbol='')=>{
-    if(locked)return
+    if(locked||arrival&&symbol==='radio')return
     note.replaceChildren()
     if(symbol)note.innerHTML=icon(symbol)
     note.append(document.createTextNode(text))
@@ -197,6 +199,11 @@ export function hud(app){
   }
   function wake(delay=3200){
     if(locked||!app.started)return
+    if(arrival){
+      clearTimeout(arrival)
+      arrival=null
+      teach()
+    }
     setVisible(true)
     autoHide(delay)
   }
@@ -313,6 +320,7 @@ export function hud(app){
     full:()=>app.action('KeyF'),pilot:()=>app.action('KeyR'),playing:()=>app.action('Space'),
     sound:()=>app.action('KeyM'),top:()=>app.action('KeyG'),radio:()=>app.action('KeyJ'),
     music:()=>app.action('KeyJ'),next:()=>app.action('KeyN'),skip:()=>app.action('KeyN'),
+    replay:()=>{close();app.action('KeyI')},
     close,keys:()=>open(panel,true),back:()=>{close();open(panel)},
     lens:()=>open(views),settings:()=>open(panel),
     guide:()=>active===panel&&!e.help.hidden?close():open(panel,true)
@@ -367,13 +375,27 @@ export function hud(app){
     ].join('\n')
   }
   return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,gesture,
-    enable(){
+    cover(){
+      clearTimeout(arrival)
+      arrival=null
+      close()
+      dismissHint()
+      clearTimeout(hideTimer)
+      note.classList.remove('show')
+      setVisible(false)
+      bar.inert=true
+      hovered=tabFocus=false
+    },
+    enable(clearView=0){
       for(const key of levels){
         e[key].value=Math.round(sound[key]*100)
         e[key].style.setProperty('--fill',e[key].value+'%')
       }
       bar.inert=false
-      teach()
+      // Leave the windscreen clear for the first few metres after the
+      // key turn. Keyboard, focus and pointer input wake it immediately.
+      if(clearView)arrival=setTimeout(()=>wake(5400),clearView)
+      else teach()
     },
     debug:()=>{debug.hidden=!debug.hidden},help:()=>open(panel,true),get active(){return !!active}}
 }

@@ -18,6 +18,8 @@ for(const mobile of WEBKIT?[true]:[false,true]){
     const page=await browser.newPage(mobile?
       {viewport:{width:390,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true}:
       {viewport:{width:1440,height:900}})
+    // The route journal and radio are the reduced-motion version of the loader.
+    await page.emulateMedia({reducedMotion:'reduce'})
     const errors=[],requests=[]
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
     page.on('pageerror',e=>errors.push(e.stack))
@@ -145,6 +147,8 @@ for(const mobile of WEBKIT?[true]:[false,true]){
       assert.ok(trace.some(row=>row[4]==='Almost ready'))
       await shot('driving')
       if(mobile){
+        // Ignition and the pull-away can outlast the initial touch hint.
+        if(!await page.locator('#ui').evaluate(ui=>ui.classList.contains('visible')))await tap('#road')
         await tap('#music')
         await page.waitForFunction(()=>!endlessRoad.sound.radio&&!endlessRoad.sound.live)
         await tap('#music')
