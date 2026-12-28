@@ -18,12 +18,14 @@ async function openCache(){
 }
 let storage
 
-// Native progress events avoid copying tens of MB through a JS stream.
+// Keep native progress events. Chrome can spool a "blob" response to a
+// temporary file and fail mid-transfer on a low-space device, even when
+// HTTP caching is available. Build the decoder's Blob from memory instead.
 function download(path,progress){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest()
     xhr.open('GET',url(path))
-    xhr.responseType='blob'
+    xhr.responseType='arraybuffer'
     // Time out an interrupted transfer, never a slow but active one.
     let timeout
     function renew(){
@@ -36,9 +38,10 @@ function download(path,progress){
     const fail=()=>reject(new Error('Could not load '+path+'. Check your connection and try again.'))
     xhr.onerror=xhr.onabort=fail
     xhr.onload=()=>{
-      if(xhr.status!==200||!xhr.response.size||xhr.response.type.startsWith('text/html'))return fail()
-      if(import.meta.env?.PROD&&xhr.response.size!==mediaSize(path))return fail()
-      resolve(xhr.response)
+      const bytes=xhr.response,type=xhr.getResponseHeader('Content-Type')||''
+      if(xhr.status!==200||!bytes?.byteLength||/^text\/html/i.test(type))return fail()
+      if(import.meta.env?.PROD&&bytes.byteLength!==mediaSize(path))return fail()
+      resolve(new Blob([bytes],{type}))
     }
     xhr.send()
   })

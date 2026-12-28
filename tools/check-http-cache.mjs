@@ -1,0 +1,57 @@
+// Use a deployed build with the Vercel headers. Vite preview sends no-cache.
+// Close Chrome between visits to exclude both memory and Cache Storage hits.
+import assert from 'node:assert/strict'
+import {mkdir,mkdtemp,rm} from 'node:fs/promises'
+import {resolve} from 'node:path'
+import {chromium} from 'playwright'
+
+const {URL_BASE}=process.env
+assert.ok(URL_BASE,'Set URL_BASE to the deployed game URL')
+await mkdir('.cache',{recursive:true})
+const profile=await mkdtemp(resolve('.cache/longway-http-'))
+async function visit(){
+  const context=await chromium.launchPersistentContext(profile,{
+    channel:'chrome',viewport:{width:1280,height:800},
+    args:['--autoplay-policy=no-user-gesture-required','--mute-audio','--disk-cache-size=268435456']
+  })
+  try{
+    const page=context.pages()[0]
+    const errors=[]
+    page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.addInitScript(()=>{
+      Object.defineProperty(window,'caches',{get(){throw new DOMException('Blocked','SecurityError')}})
+    })
+    const home=await page.goto(URL_BASE,{waitUntil:'domcontentloaded'})
+    assert.match(home.headers()['cache-control'],/max-age=0, must-revalidate/)
+    await page.waitForFunction(()=>window.longway?.started&&longway.drive.state.travel>32||
+      document.querySelector('#problem').textContent,null,{timeout:240000})
+    assert.deepEqual(errors,[])
+    assert.equal(await page.locator('#problem').textContent(),'')
+    return await page.evaluate(()=>{
+      const resources=performance.getEntriesByType('resource')
+      const files=resources.filter(r=>/\/(sound|terrain|models|textures)\//.test(r.name))
+      const bundles=resources.filter(r=>/\/assets\/|\/cover.webp/.test(r.name))
+      const transferred=entries=>entries.reduce((total,r)=>total+r.transferSize,0)
+      return {
+        html:performance.getEntriesByType('navigation')[0].transferSize,
+        media:transferred(files),bundles:transferred(bundles),
+        urls:files.map(r=>r.name).sort(),radio:longway.sound.title
+      }
+    })
+  }finally{await context.close()}
+}
+try{
+  const cold=await visit()
+  assert.ok(cold.urls.length>=51&&cold.media>0&&cold.bundles>0)
+  assert.ok(cold.urls.every(url=>/\?v=[a-f0-9]+$/.test(url)))
+  assert.equal(cold.radio,'First Light')
+  const repeat=await visit()
+  assert.deepEqual(repeat.urls,cold.urls)
+  assert.equal(repeat.radio,cold.radio)
+  assert.ok(repeat.html>0)
+  assert.equal(repeat.media,0)
+  assert.equal(repeat.bundles,0)
+  console.log('After Chrome restart with Cache Storage blocked, HTML revalidated,',
+    cold.urls.length,'media files and the bundles transferred zero bytes. No console or page errors.')
+}finally{await rm(profile,{recursive:true})}

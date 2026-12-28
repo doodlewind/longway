@@ -72,6 +72,9 @@ node tools/check-loader.mjs
 ONLY=mobile THROTTLE=3 node tools/check-loader.mjs  # 3 MB/s with 70 ms delay
 WEBKIT=1 node tools/check-loader.mjs  # optional, requires Playwright WebKit with WebGPU
 
+# Check the HTTP cache across a full Chrome restart on the deployed build
+URL_BASE=https://longway-southern-alps.vercel.app/ node tools/check-http-cache.mjs
+
 # Matched 1080p film stills and moving-camera live samples
 W=1920 N=48 PASS=film npm run film
 W=1920 N=24 PASS=live node tools/lab.mjs --all
