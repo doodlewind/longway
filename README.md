@@ -113,6 +113,8 @@ WEBKIT=1 node tools/check-touch.mjs
 URL_BASE=http://127.0.0.1:4192/ node tools/check-encounters.mjs
 URL_BASE=http://127.0.0.1:4192/ PHONE=1 node tools/check-encounters.mjs
 URL_BASE=http://127.0.0.1:4192/ WEBKIT=1 node tools/check-encounters.mjs
+node tools/check-journey.mjs         # homepage, manual gears, paused replay and cruise
+WEBKIT=1 node tools/check-journey.mjs --watch  # full film and the same checks on a touch layout
 node tools/check-camera.mjs          # free look, roof, lane, presets and About
 WEBKIT=1 node tools/check-camera.mjs
 WEBKIT=1 PHONE= node tools/check-camera.mjs   # WebKit desktop
