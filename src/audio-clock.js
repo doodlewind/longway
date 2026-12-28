@@ -25,9 +25,13 @@ function clock(context,master){
   }
   return clocks.get(master)
 }
-export async function audioClock(context,master,pulse){
+export async function audioClock(context,master,pulse,signal){
   const port=await clock(context,master)
-  if(port)port.onmessage=pulse
+  if(!port||signal?.aborted)return
+  // The driving listener owns the port for the lifetime of the mix.
+  // A live film can borrow it, including on replay, until skip or close.
+  if(signal)port.addEventListener('message',pulse,{signal})
+  else port.onmessage=pulse
 }
 
 // A transferred canvas can keep drawing through long terrain and GPU

@@ -4,6 +4,7 @@ import {Cadence,Adaptive,ExposureQueue} from './cadence.js'
 import {hud} from './hud.js'
 import {valid} from './loader.js'
 import {audioClock} from './audio-clock.js'
+import {tickerGate,stopTicker} from './ticker.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime,dimensions} from './realtime.js'
@@ -85,13 +86,9 @@ export async function game(canvas,params,loading){
   }
   function timekeeper(){
     disarm()
-    if(clock){
-      Atomics.store(clock,0,1)
-      Atomics.notify(clock,0)
-      clock=null
-    }
+    stopTicker(clock)
     const active=app.started&&!document.hidden&&!app.paused
-    if(active&&crossOriginIsolated)clock=new Int32Array(new SharedArrayBuffer(4))
+    clock=active&&tickerGate()
     ticker.postMessage(clock||active)
   }
   let startupError

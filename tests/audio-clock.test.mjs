@@ -115,3 +115,35 @@ test('A skip during worklet setup cannot redirect the live drive. Replays reuse 
   assert.equal(loads,1)
   assert.equal(connections,1)
 })
+
+test('A live intro or replay borrows the master without replacing the driving listener',async t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'AudioWorkletNode')
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'AudioWorkletNode',original)
+    else delete globalThis.AudioWorkletNode
+  })
+  const port=Object.assign(new EventTarget(),{start(){}})
+  globalThis.AudioWorkletNode=class{port=port}
+  const pending=Promise.withResolvers()
+  const context={audioWorklet:{addModule(){return pending.promise}}}
+  let taps=0,frames=0
+  const master={connect(){taps++}},drive=()=>{},pulse=()=>frames++
+  const skipped=new AbortController()
+  const first=audioClock(context,master,pulse,skipped.signal)
+  skipped.abort()
+  pending.resolve()
+  await first
+  assert.equal(port.onmessage,undefined)
+  await audioClock(context,master,drive)
+  for(let i=0;i<2;i++){
+    const replay=new AbortController()
+    await audioClock(context,master,pulse,replay.signal)
+    port.dispatchEvent(new Event('message'))
+    assert.equal(frames,i+1)
+    replay.abort()
+    port.dispatchEvent(new Event('message'))
+    assert.equal(frames,i+1)
+    assert.equal(port.onmessage,drive)
+  }
+  assert.equal(taps,1)
+})

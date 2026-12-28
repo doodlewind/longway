@@ -15,6 +15,7 @@ try{
       const stats=window.mixClock={created:0,count:0,errors:0}
       if(disabled){
         Object.defineProperty(AudioContext.prototype,'audioWorklet',{get:()=>undefined})
+        Object.defineProperty(globalThis,'SharedArrayBuffer',{value:undefined})
         return
       }
       window.AudioWorkletNode=class extends AudioWorkletNode{

@@ -2,6 +2,7 @@ import {icon} from '../icons.js'
 import {mobile} from '../picture.js'
 import {titleReel} from './title-reel.js'
 import {wakeClock} from './clock.js'
+import {audioClock} from '../audio-clock.js'
 import {soundtrack} from './sound.js'
 import {caption,chapter,modern,pullback,length,advanceTitle,projectionLimit,limit,snap,liveFrame,nextExposure,fps,maxStep} from './timeline.js'
 
@@ -44,9 +45,24 @@ export function screening({prefs,sound,params,quality,select}){
   let painted=-Infinity,shown=false,paused=params.has('rehearse'),resized=true
   let wakeAt=0,completed=-Infinity,timer,deadline=Infinity
   const reel=titleReel(root,sound)
-  const cadence=wakeClock(()=>{if(performance.now()>=deadline-.8)pulse()})
+  let listening=false,lastBeat=-Infinity
+  const wakeDue=()=>{if(performance.now()>=deadline-.8)pulse()}
+  const cadence=wakeClock(wakeDue)
+  function beat(){
+    if(clock<modern||paused||leaving||closed||document.hidden)return
+    const now=performance.now()
+    if(now-lastBeat>88)cadence(false)
+    lastBeat=now
+    wakeDue()
+  }
   function label(){
     const on=!!(sound.enabled&&sound.ctx?.state==='running')
+    // Register at audio unlock, before the first live exposure. The
+    // historic worker gets the beats directly until it returns its port.
+    if(on&&!listening){
+      listening=true
+      audioClock(sound.ctx,sound.master,beat,signal)
+    }
     const title=on?'Mute sound':'Enable sound'
     audio.setAttribute('aria-pressed',String(on))
     audio.setAttribute('aria-label',title)
@@ -229,7 +245,8 @@ export function screening({prefs,sound,params,quality,select}){
       motion+=dt
     }
     if(clock>=modern&&prepared){
-      cadence(true)
+      // A silent, blocked or suspended device still has the worker.
+      if(time-lastBeat>88)cadence(true)
       if(clock>=length&&painted>=length-1/fps-.001){depart(true);return}
       // Queue at most one picture behind the current one. If the GPU is
       // busy, resume on the correct frame for the sound and the captions.

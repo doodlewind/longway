@@ -18,8 +18,23 @@ self.onmessage=ev=>{
   n=0
   if(ev.data===true){timeout();return}
   const wake=ev.data
+  // A coalescing timer can stretch a requested 8 ms sleep past an
+  // entire exposure. Probe with short sleeps first, then return to a
+  // single wait on punctual hosts. Always post at the original deadline,
+  // never once per slice. A stop notification interrupts any wait.
+  let cap=.75,punctual=0
   while(Atomics.load(wake,0)===0){
-    const delay=pulse()
-    if(delay>0)Atomics.wait(wake,0,0,delay)
+    const now=performance.now()
+    const delay=start+n*period-now
+    if(delay<=0){pulse();continue}
+    const sleep=Math.min(delay,cap)
+    Atomics.wait(wake,0,0,sleep)
+    if(performance.now()-now>2*sleep+.5){
+      cap=.75
+      punctual=0
+    }else if(++punctual===16){
+      cap=Math.min(period,cap*2)
+      punctual=0
+    }
   }
 }
