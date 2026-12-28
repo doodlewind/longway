@@ -145,6 +145,8 @@ for(const mobile of WEBKIT?[true]:[false,true]){
       assert.ok(trace.some(row=>row[4]==='Almost ready'))
       await shot('driving')
       if(mobile){
+        // Ignition and the pull-away can outlast the initial touch hint.
+        if(!await page.locator('#ui').evaluate(ui=>ui.classList.contains('visible')))await tap('#road')
         await tap('#music')
         await page.waitForFunction(()=>!endlessRoad.sound.radio&&!endlessRoad.sound.live)
         await tap('#music')

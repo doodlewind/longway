@@ -69,8 +69,7 @@ function createView(world,width,height){
   async function preflight(v,shot,report=()=>{}){
     await stream(v.s,true,(n,total)=>report('chunks',n,total))
     await report('probe')
-    const progress=t=>report('shaders',t,1)
-    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,progress))
+    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,report))
   }
   async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
     const start=performance.now()
@@ -101,7 +100,14 @@ function createView(world,width,height){
       world.reflect()
       if(!preflight)world.reflect()
     }else if(plan.face!==null)world.reflect(faces[plan.face])
-    if(plan.mirror||plan.wing)world.auto.dash.reflect(renderer,scene,plan.wing,plan.mirror)
+    if(preflight&&v.cockpit){
+      // Let the loader report the actual work for each hidden mirror
+      // view. Running frames still share a single visibility change.
+      await preflight('rear')
+      world.auto.dash.reflect(renderer,scene,false,true)
+      await preflight('wing')
+      world.auto.dash.reflect(renderer,scene,true,false)
+    }else if(plan.mirror||plan.wing)world.auto.dash.reflect(renderer,scene,plan.wing,plan.mirror)
     const reuse=!still&&meter.view.reuse(frame,plan.full||cut,v.speed,dt)
     const water=still&&!refresh?undefined:world.reflection.draw(camera,!plan.water||reuse)
     if(water&&!still)meter.view.drawn=frame
@@ -120,7 +126,10 @@ function createView(world,width,height){
     const {shell}=world.auto.dash
     const cropped=shell.primary(camera,shot)
     try{
-      if(preflight)await temporalPass.compile(scene,camera,preflight)
+      if(preflight){
+        await temporalPass.compile(scene,camera,t=>preflight('shaders',t,1))
+        await preflight('frame')
+      }
       temporalPass.draw(scene,camera,dt,cut,shutter,v.speed,v.origin,optics(shot,camera.aspect),still)
     }finally{
       if(cropped)shell.restore()
