@@ -1,4 +1,5 @@
 import {contactPass} from './contact.js'
+import {mobile} from './picture.js'
 import {fineExposure} from './fine-exposure.js'
 import {dropsPass} from './droplets.js'
 import {mirrorPlane} from './rearview.js'
@@ -435,6 +436,7 @@ fn mirrorImage(source:texture_2d<f32>, plane:mat3x3f, roundLens:bool, uv:vec2f, 
 function frameBuffer(renderer,w,h){
   const t=new T.StorageTexture(w,h)
   t.type=T.HalfFloatType
+  t.generateMipmaps=false
   t.minFilter=t.magFilter=T.LinearFilter
   renderer.initTexture(t)
   return t
@@ -492,7 +494,9 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     if(!pool.has(key))pool.set(key,primary(w,h))
     current=pool.get(key)
     pool.delete(key);pool.set(key,current)
-    if(pool.size>3){
+    // Retaining old full-resolution MRTs and contact buffers across
+    // adaptive scale changes can exceed a phone's entire frame budget.
+    if(pool.size>(mobile?1:3)){
       const [id,first]=pool.entries().next().value
       pool.delete(id);first.dispose()
     }

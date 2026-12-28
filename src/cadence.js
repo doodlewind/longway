@@ -1,3 +1,5 @@
+import {picture} from './picture.js'
+
 // Film cadence follows elapsed time, not the display's nominal frequency.
 // A fixed ten 240 Hz steps per normal presentation avoids the 3:2 cadence
 // of a 60 Hz screen showing up as a speed change in the drive itself.
@@ -49,8 +51,8 @@ export class Cadence {
   }
 }
 
-export function pixels(w,h,dpr,quality){
-  const [shown,drawn]={high:[5200000,3700000],medium:[3700000,2100000],low:[2100000,1250000]}[quality]
+export function pixels(w,h,dpr,quality,small){
+  const {shown,drawn}=picture(quality,small)
   const dpi=Math.min(dpr,Math.sqrt(shown/(w*h)))
   const width=Math.max(4,2*Math.round(w*dpi/2))
   const height=Math.max(4,2*Math.round(h*dpi/2))

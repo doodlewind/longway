@@ -2,9 +2,10 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {surfaceMaps} from './press.js'
-import {media,mediaSize} from './media.js'
+import {media,mediaSize,compactPath} from './media.js'
+import {mobile} from './picture.js'
 
-export async function assets(progress,film=true){
+export async function assets(progress,film=true,signal){
   const loader=new T.TextureLoader(),gltf=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   // Keep the aerial survey as on-demand images so its full-resolution
   // pixels never have to coexist in the bitmap cache.
@@ -22,6 +23,7 @@ export async function assets(progress,film=true){
   let loaded=0,total=0,decoded=0,cached=0
   const report=()=>progress?.({loaded,total,decoded,count:jobs.length,cached})
   function put(name,path,decode){
+    if(mobile&&!film)path=compactPath(path)
     const size=mediaSize(path)
     total+=size
     jobs.push(async()=>{
@@ -57,6 +59,16 @@ export async function assets(progress,film=true){
       t.flipY=!relief&&name!=='contact'
       if(name==='contact')t.wrapS=t.wrapT=T.ClampToEdgeWrapping
       t.name=name
+      // Immutable surface samples are never re-uploaded on a preset
+      // change. WebKit without BC compression otherwise retains both
+      // the decoded bitmap and the GPU texture for the whole drive.
+      if(mobile&&!film&&t.image.close)t.onUpdate=map=>{
+        const {width,height}=map.image
+        map.image.close()
+        map.image={width,height}
+        map.source.dataReady=false
+        map.onUpdate=null
+      }
       return t
     })
   }
@@ -67,7 +79,10 @@ export async function assets(progress,film=true){
   // survey in flight, a tap can otherwise wait behind dozens of images.
   let next=0
   async function load(){
-    while(next<jobs.length)await jobs[next++]()
+    while(next<jobs.length){
+      signal?.throwIfAborted()
+      await jobs[next++]()
+    }
   }
   try{await Promise.all(Array.from({length:3},load))}
   catch(error){

@@ -8,7 +8,7 @@ import sharp from 'sharp'
 import {FPS} from '../src/cadence.js'
 import {edit} from './edit.mjs'
 
-const file=process.env.OUT||'film/Longway.mp4'
+const file=process.env.OUT||'film/Endless Road.mp4'
 const probe=JSON.parse(execFileSync('ffprobe',['-loglevel','error','-show_packets','-show_streams',
   '-show_entries','stream=index,codec_type,width,height,avg_frame_rate,duration,channels,sample_rate:packet=stream_index,pts_time',
   '-of','json',file],{maxBuffer:4*1024*1024}))

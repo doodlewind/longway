@@ -4,6 +4,7 @@ const files=typeof __LONGWAY_MEDIA__==='undefined'?{}:__LONGWAY_MEDIA__
 const base=import.meta.env?.BASE_URL||'/'
 const url=path=>base+path+(import.meta.env?.PROD?'?v='+files[path].version:'')
 export const mediaSize=path=>files[path].bytes
+export const compactPath=path=>files[path].compact??path
 
 async function openCache(){
   if(!import.meta.env?.PROD)return

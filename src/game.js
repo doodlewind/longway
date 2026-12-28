@@ -7,10 +7,12 @@ import {audioClock} from './audio-clock.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime,dimensions} from './realtime.js'
+import {mobile} from './picture.js'
+import {offerRestart} from './graphics.js'
 
 export async function game(canvas,params,loading){
   const start=performance.now()
-  const {prefs,quality,sound}=loading
+  const {prefs,quality,sound,trial}=loading
   const view=clamp(Math.floor(+params.get('view')||0),0,lenses.length-1)
   const drive=new Drive(loading.start)
   const v=drive.state
@@ -31,18 +33,39 @@ export async function game(canvas,params,loading){
   const locations=[
     [24286,opening],[17712,opening],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true}]]
   const stations=[...locations.map(([s])=>s),v.s]
+  let controls,ticker,timer,resizeTimer,stopped=false
+  function halt(){
+    stopped=true
+    app.started=false
+    app.paused=true
+    clearTimeout(timer)
+    clearTimeout(resizeTimer)
+    ticker?.terminate()
+    controls?.dispose()
+    app.rt?.world.renderer.setAnimationLoop(null)
+    sound.pause(true)
+  }
+  function disconnect(){
+    if(app.disconnected)return
+    app.disconnected=true
+    if(!stopped)halt()
+    loading?.abort()
+    app.quality='low'
+    trial.clear()
+    save()
+    offerRestart(v.s)
+  }
+  loading.onDeviceLost=disconnect
   const rt=app.rt=await realtime(canvas,dims.width,dims.height,loading,quality,stations)
   const {world,profile}=rt
-  let controls
-  let dirty=true,busy=false,wanted,resizeTimer,priorCruise=true
+  let dirty=true,busy=false,wanted,priorCruise=true
   let stillView=null,renderingStill=null,epoch=0,unseen=0
-  let startupFault
   async function nextPaint(){
     await new Promise(resolve=>requestAnimationFrame(resolve))
-    if(startupFault)throw startupFault
+    loading.signal.throwIfAborted()
   }
   let clock
-  let timer,wakeAt=Infinity
+  let wakeAt=Infinity
   function disarm(){
     clearTimeout(timer)
     wakeAt=Infinity
@@ -59,21 +82,15 @@ export async function game(canvas,params,loading){
     ticker.postMessage(clock||active)
   }
   const fail=e=>{
-    disarm()
-    ticker.terminate()
-    world.renderer.setAnimationLoop(null)
-    app.paused=true
-    controls?.clear()
-    sound.pause(true)
+    if(stopped)return
+    // WebKit may reject an in-flight GPU readback before resolving
+    // device.lost. Both paths must reach the same restart prompt.
+    if(e.name==='AbortError'||e.name==='GPUOutOfMemoryError')return disconnect()
+    halt()
     console.error(e)
     document.querySelector('#problem').textContent='The drive stopped. '+e.message+' Reload the page to restart.'
   }
-  world.renderer.backend.device.lost.then(e=>{
-    if(e.reason==='destroyed')return
-    const error=new Error('The graphics device disconnected.')
-    if(app.started)fail(error)
-    else startupFault=error
-  })
+  let pendingPicture=false
   function adjust(){
     const {width,height,scale}=dimensions(app.quality)
     adaptive.reset(scale)
@@ -82,16 +99,25 @@ export async function game(canvas,params,loading){
     rt.scale(scale)
     redraw()
   }
+  function queuePicture(){
+    if(!mobile)return adjust()
+    // Coalesce taps and resizes. Stop submitting frames until all work
+    // using the old history, shadows, cloud chart and probe has retired.
+    pendingPicture=true
+    epoch++
+    ui.update()
+  }
   window.addEventListener('resize',()=>{
     if(!app.started)return
     clearTimeout(resizeTimer)
-    resizeTimer=setTimeout(adjust,168)
+    resizeTimer=setTimeout(queuePicture,168)
   })
   function preset(q){
-    if(!valid(q)||q===app.quality)return
+    if(stopped||!valid(q)||q===app.quality)return
+    trial.begin(q)
     app.quality=q
-    world.preset(q)
-    adjust()
+    if(!mobile)world.preset(q)
+    queuePicture()
   }
   function redraw(){
     dirty=true
@@ -166,10 +192,12 @@ export async function game(canvas,params,loading){
         await renderingStill
         await rt.streaming
         await rt.stream(pos)
+        if(stopped)return
         drive.seek(pos)
         director.reset()
         const {shot}=director.frame(v,0,profile.width/profile.height)
         await arrive(shot)
+        if(stopped)return
       }
       priorCruise=v.cruise
       ui.wake();ui.update()
@@ -270,7 +298,7 @@ export async function game(canvas,params,loading){
     }
     rendering.then(({ms,gpu,cpu})=>{
       done()
-      if(reset||busy||document.hidden||app.paused||version!==epoch)return
+      if(stopped||reset||busy||document.hidden||app.paused||version!==epoch)return
       const load=gpu===null?ms:Math.max(gpu,cpu)
       rt.budget.sample(load)
       const change=adaptive.sample(load)
@@ -281,7 +309,15 @@ export async function game(canvas,params,loading){
   }
   function frame(t){
     try{
-      if(!busy&&!document.hidden){
+      if(!stopped&&!busy&&!document.hidden){
+        if(pendingPicture){
+          if(queue.length||renderingStill)return
+          pendingPicture=false
+          world.preset(app.quality)
+          adjust()
+          cadence.reset()
+          trial.running()
+        }
         const sample=controls.read()
         if(!app.paused)cadence.step(t,drive,sample,draw)
         else if(!renderingStill&&!queue.length){
@@ -321,11 +357,11 @@ export async function game(canvas,params,loading){
     if(!app.paused)await rt.render(v,shot)
     await nextPaint()
   }while(pictureChanged())
-  const ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
+  ticker=new Worker(new URL('./ticker.worker.js',import.meta.url),{type:'module'})
   loading.stage('ready')
   loading.dismiss()
   loading=null
-  controls=input(canvas,action)
+  controls=input(canvas,action,ui.gesture)
   sound.onSong=title=>ui.notice(title,'radio')
   sound.error=e=>{
     console.warn('Sound unavailable',e)
@@ -333,12 +369,16 @@ export async function game(canvas,params,loading){
   }
   if(sound.ctx)sound.open()
   app.started=true
+  trial.running()
   openingUntil=performance.now()+1800
   ui.enable()
   app.loadingMs=performance.now()-start
   ui.update()
   if(params.has('clean'))ui.toggleLock()
-  else ui.wake(5400)
+  else{
+    ui.wake(5400)
+    if(trial.interrupted&&app.quality==='low')ui.notice('Resumed in Low quality','settings')
+  }
   if(app.paused)sound.pause(true)
   // On a busy desktop the compositor and OS timers can stall
   // independently. Both wake a *single* monotonic film clock. A late
@@ -351,9 +391,10 @@ export async function game(canvas,params,loading){
     pulse()
   }
   const pulse=()=>{
+    if(stopped)return
     const now=performance.now()
-    if(cadence.last===null||now-cadence.last>=1.25||app.paused||now>=cadence.deadline-.8)frame(now)
-    if(app.paused||document.hidden||busy||cadence.last===null)return
+    if(pendingPicture||cadence.last===null||now-cadence.last>=1.25||app.paused||now>=cadence.deadline-.8)frame(now)
+    if(pendingPicture||app.paused||document.hidden||busy||cadence.last===null)return
     const due=cadence.deadline
     if(Math.abs(due-wakeAt)<.1)return
     clearTimeout(timer)

@@ -4,20 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171a18">
-<meta name="description" content="Drive a 1969 912 Targa from a glacial valley to the sea. Take the wheel or let Scenic Cruise follow the road through the Southern Alps.">
-<title>Longway — Southern Alps</title>
+<meta name="application-name" content="Endless Road">
+<meta name="apple-mobile-web-app-title" content="Endless Road">
+<meta name="description" content="Drive a 1969 Porsche 912 Targa from a glacial valley to the sea. Take the wheel or let Scenic Cruise follow the road through the Southern Alps.">
+<meta property="og:title" content="Endless Road — Southern Alps">
+<meta property="og:description" content="A quiet drive through the Southern Alps in a 1969 Porsche 912 Targa.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://endlessroad-alps.vercel.app/cover.webp">
+<meta property="og:image:alt" content="A cream Porsche 912 Targa with two suitcases on the roof in the Tasman Valley.">
+<title>Endless Road — Southern Alps</title>
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/src/loading.css">
 <script>if(/[?&](film|lab)\b/.test(location.search))document.documentElement.className='lab'</script>
 </head>
 <body>
-<canvas id="road" aria-label="Longway, a drive in the Southern Alps. Press question mark for controls."></canvas>
+<canvas id="road" aria-label="Endless Road, a drive in the Southern Alps. Drag left or right to steer, up to accelerate and down to brake."></canvas>
 <section id="loader" aria-label="Preparing the drive">
   <div id="landscape" aria-hidden="true">
     <img id="cover" src="/cover.webp" fetchpriority="high" alt="">
   </div>
   <div id="edition">
-    <span class="signature">Longway</span>
+    <span class="signature">Endless Road</span>
     <span>Southern Alps</span>
   </div>
   <div id="tuner">
@@ -81,5 +88,11 @@
   </div>
 </section>
 <pre id="problem" role="alert"></pre>
+<dialog id="recover" aria-labelledby="recover-title" aria-describedby="recover-copy">
+  <span class="signature">Endless Road</span>
+  <h2 id="recover-title">Graphics interrupted</h2>
+  <p id="recover-copy">Restart at this point on the road with lower graphics settings to use less memory.</p>
+  <button type="button" autofocus>Resume in Low quality</button>
+</dialog>
 <script type="module" src="/src/main.js"></script>
 </body></html>

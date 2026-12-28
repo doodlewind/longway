@@ -82,9 +82,9 @@ function clock(device,perf){
 
 // Recycling only one raw page keeps peak memory bounded even on a jump
 // across chapters. A second set of textures is never in flight.
-export function pavement(renderer,compress=true) {
+export function pavement(renderer,compress=true,compact=false) {
   const {device}=renderer.backend
-  const width=1024,height=device.limits.maxTextureDimension2D>=12288?1024:512
+  const width=compact?512:1024,height=!compact&&device.limits.maxTextureDimension2D>=12288?1024:512
   const levels=6,rows=12
   const scratch=device.createTexture({label:'Road / baking surface',size:[width,height],mipLevelCount:levels,
     format:'rgba8unorm',usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC})

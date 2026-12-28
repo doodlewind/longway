@@ -13,7 +13,7 @@ import {edit} from './edit.mjs'
 const proof=process.argv.includes('--proof')
 const w=+process.env.W||(proof?1024:1920),h=Math.round(w*9/32)*2
 const frames=edit.reduce((n,[,length])=>n+length,0),duration=frames/FPS
-const dest=process.env.OUT||'film/Longway.mp4'
+const dest=process.env.OUT||'film/Endless Road.mp4'
 const folder='.cache/reel'
 const rate=48000
 const mix=folder+'/stereo.raw'

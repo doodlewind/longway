@@ -3,6 +3,8 @@ import {chapters,chapterAt,clamp,LENGTH} from './route.js'
 import {routeNotes} from './route-notes.js'
 import {loadingRadio} from './loading-radio.js'
 import {Estimate,downloadProgress,viewProgress} from './load-progress.js'
+import {mobile} from './picture.js'
+import {highTrial} from './graphics.js'
 
 const stages={
   webgpu:[1,'Initializing WebGPU'],
@@ -39,15 +41,16 @@ export function loader(params){
   const percent=get('#percent'),line=get('#loadingline'),select=get('#picture select')
   const events=new AbortController(),{signal}=events
   const prefs=memory()
-  const selected=params.get('quality')||prefs.quality
-  const phone=matchMedia('(pointer:coarse) and (max-width: 900px)').matches
-  let quality=valid(selected)?selected:phone?'low':'high'
+  const trial=highTrial()
+  const selected=trial.interrupted?'low':params.get('quality')||prefs.quality
+  let quality=valid(selected)?selected:mobile?'low':'high'
   const historyKey=()=>'longway.warmup.'+quality
   function previous(){
     try{return Number(localStorage.getItem(historyKey()))}catch{return 0}
   }
   const estimate=new Estimate(previous())
   function showQuality(){
+    trial.begin(quality)
     select.value=quality
     get('#picture span').textContent=quality[0].toUpperCase()+quality.slice(1)
   }
@@ -111,18 +114,22 @@ export function loader(params){
   // Yield between expensive synchronous batches, not on every byte, tile
   // or shader. Leave a paint opportunity before the next batch starts.
   let lastYield=0
-  function yieldForInput(){
+  async function yieldForInput(){
+    signal.throwIfAborted()
     if(performance.now()-lastYield<12||document.hidden)return
-    return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(()=>{
       lastYield=performance.now()
       resolve()
     },0)))
+    signal.throwIfAborted()
   }
   function stage(name){
+    signal.throwIfAborted()
     show(...stages[name])
     if(name!=='webgpu'&&name!=='ready')return yieldForInput()
   }
   function surfaces(n,total){
+    signal.throwIfAborted()
     show(50+9*n/total,stages.surfaces[1],n+' / '+total+' textures')
     return yieldForInput()
   }
@@ -151,15 +158,22 @@ export function loader(params){
     root.classList.add('dismissed')
     setTimeout(()=>root.remove(),950)
   }
-  function fail(){
+  function fail(title='Unable to start'){
+    trial.clear()
     stop()
     sound.toggle(false)
     root.classList.add('failed')
     const heading=get('#journal h2'),retry=get('#retry')
-    text(heading,'Unable to start')
+    text(heading,title)
     retry.hidden=false
     retry.onclick=()=>location.reload()
     get('#journal').replaceChildren(heading,document.querySelector('#problem'),retry)
   }
-  return {start,sound,prefs,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail}
+  function abort(){
+    quality='low'
+    trial.clear()
+    stop()
+    root.remove()
+  }
+  return {start,sound,prefs,trial,signal,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail,abort}
 }

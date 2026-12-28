@@ -1,4 +1,5 @@
 import {loader} from './loader.js'
+import {WebGPUUnavailable} from './graphics.js'
 
 const params=new URLSearchParams(location.search)
 const canvas=document.querySelector('canvas')
@@ -14,8 +15,16 @@ async function main(){
     const loading=loader(params)
     try{
       const {game}=await import('./game.js')
-      window.longway=await game(canvas,params,loading)
+      // Keep the existing diagnostics handle for saved capture scripts.
+      window.endlessRoad=window.longway=await game(canvas,params,loading)
     }catch(error){
+      if(error.name==='AbortError'||error.name==='GPUOutOfMemoryError')loading.onDeviceLost?.()
+      if(document.querySelector('#recover').open)return
+      if(error instanceof WebGPUUnavailable){
+        loading.fail('WebGPU needed')
+        document.querySelector('#problem').textContent=error.message
+        return
+      }
       loading.fail()
       throw error
     }

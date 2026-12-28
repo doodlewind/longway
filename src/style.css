@@ -37,7 +37,7 @@ button span{pointer-events:none}
 #ui.visible :is(nav,#track,.glass,#middle){pointer-events:auto}
 header,#controls{position:absolute;left:var(--edge);right:var(--edge);display:flex;justify-content:space-between;align-items:center}
 header{top:var(--top)}
-header h1.signature{font-size:clamp(32px,2.66vw,53px);line-height:1.18;letter-spacing:-.055em}
+header h1.signature{font-size:clamp(32px,2.66vw,53px);line-height:1.18;letter-spacing:-.055em;white-space:nowrap}
 nav,#now,#middle,#speed,#song{display:flex;align-items:center}
 nav{gap:8px;margin-right:-9px}
 nav button{border-radius:50%;filter:drop-shadow(0 1px 5px #14130950)}
@@ -146,6 +146,48 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
 #notice.show{opacity:1;transform:translate(-50%,0)}
 #notice svg{color:var(--light);width:17px;height:17px}
 #performance{left:var(--edge);top:calc(var(--top) + 70px);font:11px/1.58 ui-monospace,Menlo,monospace}
+
+/* Touch guidance never captures a driving gesture. Keep the car and
+   vanishing point clear, even when the player leaves the camera on Cinema. */
+#touch-hint{
+  position:absolute;left:50%;top:calc(var(--top) + 68px);width:min(316px,100% - 40px);
+  transform:translateX(-50%);border-radius:19px;
+  background:linear-gradient(135deg,#101d21cf,#17201ec4);border:1px solid #fff9ec38;
+  box-shadow:0 8px 30px #1021241a;padding:15px 10px 13px;text-align:center;
+  opacity:0;transition:opacity .38s ease;pointer-events:none;text-shadow:none
+}
+#touch-hint.show,#touch-point.show{opacity:1}
+#touch-hint b{font:400 24px/1.1 var(--book);letter-spacing:-.025em}
+#touch-hint small{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;color:#fff9ece6}
+#touch-hint small i{height:12px;border-right:1px solid #fff9ec60;margin:0 5px}
+#touch-hint small svg{width:16px;height:16px}
+.gestures{display:flex;align-items:center;margin:12px 0 15px}
+.gestures span{display:flex;flex:1;align-items:center;flex-direction:column;gap:4px;font-weight:600;font-size:13px}
+.gestures span+span{border-left:1px solid var(--line)}
+.gestures svg{color:var(--light);width:25px;height:25px}
+.touch-help ul{list-style:none;margin:18px 0;padding:0}
+.touch-help li{display:flex;align-items:flex-start;gap:12px;margin:12px 0;font-size:13px;line-height:1.5}
+.touch-help li svg{flex:none;color:var(--light);width:21px;height:21px}
+.touch #panel{
+  --panel-top:calc(var(--top) + 52px);
+  top:var(--panel-top);max-height:calc(100% - var(--panel-top) - max(12px,env(safe-area-inset-bottom)));
+  background:#171c1bf7;padding-top:0;scroll-padding-top:62px
+}
+.touch #panel .title{
+  position:sticky;top:0;z-index:1;background:#171c1b;padding:10px 13px 6px 23px;margin:0 -23px 13px
+}
+.touch #panel p{margin-top:0}
+.touch #setup .presets button{height:38px}
+.touch #setup #full{height:36px;gap:12px;width:100%;justify-content:flex-start}
+#touch-point{
+  position:absolute;pointer-events:none;opacity:0;transition:opacity .25s;
+  width:80px;height:80px;margin:-40px 0 0 -40px;border:1px solid #fff9ecc4;border-radius:50%;
+  background:#181d1b3b;box-shadow:0 1px 8px #10181436
+}
+#touch-point i{
+  display:block;position:absolute;left:50%;top:50%;width:15px;height:15px;margin:-7.5px;
+  background:var(--light);border-radius:50%;box-shadow:0 1px 7px #1519148c
+}
 @keyframes appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
 @media(hover:hover){
   #middle button:hover,nav button:hover,.glass button:not(#top,[aria-pressed=true]):hover{background:#fff2}
@@ -175,11 +217,13 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   #now #music{padding:0 9px}
   #now:after{margin-left:5px}
   #panel{top:12px;right:12px;max-height:calc(100% - 24px)}
+  .touch #panel{right:max(12px,env(safe-area-inset-right))}
   #performance{font-size:10px}
 }
 @media(max-width:540px){
   :root{--top:calc(14px + env(safe-area-inset-top));--base:calc(21px + env(safe-area-inset-bottom))}
   #ui{background:linear-gradient(#0a151a80,transparent 16%,transparent 68%,#101513b8)}
+  header h1.signature{font-size:clamp(25px,7.3vw,32px)}
   #music span,#skip{display:none}
   #now:after{margin-right:5px}
   #controls{bottom:calc(var(--base) + 93px)}
@@ -194,9 +238,21 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   #speed{gap:6px}
   #performance{top:calc(var(--top) + 90px)}
   #notice{top:calc(var(--top) + 56px)}
+  .touch #panel{right:50%;transform:translateX(50%)}
+  .touch:has(#touch-hint.show)+#notice{top:calc(var(--top) + 222px)}
+}
+@media(max-height:725px){
+  .touch #panel{--panel-top:max(10px,env(safe-area-inset-top))}
+  .touch:has(#panel:not([hidden])) header{visibility:hidden}
+  .touch-help li{margin:9px 0}
 }
 @media(max-height:490px){
-  :root{--top:10px;--edge:calc(20px + env(safe-area-inset-left));--base:16px}
+  :root{--top:10px;--edge:calc(18px + max(env(safe-area-inset-left),env(safe-area-inset-right)));--base:max(16px,env(safe-area-inset-bottom))}
+  #touch-hint{top:50%;right:var(--edge);left:auto;transform:translateY(-50%);width:min(288px,42vw);padding:12px 8px}
+  #touch-hint b{font-size:21px}
+  #touch-hint .gestures{margin:10px 0}
+  #touch-hint .gestures span{font-size:12px}
+  #touch-hint .gestures svg{height:20px;width:20px}
   #controls{bottom:calc(var(--base) + 16px);height:49px}
   #middle{top:auto;padding:5px}
   #middle button,#middle #playing{height:34px}
@@ -208,6 +264,11 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   #part{font-size:9px}
   #speed b{font-size:29px}
 }
-@media(prefers-reduced-motion:reduce){#ui,.glass,#notice,button,#loader{transition:none;animation:none}}
+@media(max-width:360px){
+  .touch nav{gap:0}
+  .touch nav button{min-width:39px}
+  .touch #now:after{display:none}
+}
+@media(prefers-reduced-motion:reduce){#ui,.glass,#notice,button,#loader,#touch-hint,#touch-point{transition:none;animation:none}}
 #road{transition:opacity .36s}
 #road.changing{opacity:.18}

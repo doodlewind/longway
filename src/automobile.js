@@ -36,7 +36,7 @@ export function block(g,m,x,y,z,w,h,d,r=.003){
   box.setIndex(boxGrid.index.clone())
   return piece(g,box,m,x,y,z)
 }
-// Silver on black, the two initials of Longway and the Targa's year.
+// Silver on black, the Targa's original registration and year.
 // The stamping is drawn in millimetres for a slightly rounded 14" plate.
 function numberPlate(){
   const canvas=document.createElement('canvas')

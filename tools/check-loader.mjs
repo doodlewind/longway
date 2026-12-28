@@ -131,7 +131,7 @@ for(const mobile of WEBKIT?[true]:[false,true]){
       assert.ok(stats.enabled&&stats.same&&stats.running==='running'&&stats.elapsed>0)
       assert.equal(stats.songs,mobile?2:1)
       assert.equal(stats.track,mobile?'Slow Water':'First Light')
-      assert.equal(stats.cube,mobile?256:384)
+      assert.equal(stats.cube,mobile?128:384)
       assert.equal(stats.quality,mobile?'low':'medium')
       assert.ok(stats.s>0&&stats.s<5400&&stats.frames>7)
       const trace=await page.evaluate(()=>window.trace)
@@ -144,7 +144,13 @@ for(const mobile of WEBKIT?[true]:[false,true]){
       assert.ok(trace.some(row=>row[4].startsWith('~')))
       assert.ok(trace.some(row=>row[4]==='Almost ready'))
       await shot('driving')
-      await page.keyboard.press('m')
+      if(mobile){
+        await tap('#music')
+        await page.waitForFunction(()=>!endlessRoad.sound.radio&&!endlessRoad.sound.live)
+        await tap('#music')
+        await page.waitForFunction(()=>endlessRoad.sound.radio&&endlessRoad.sound.live)
+        await tap('#sound')
+      }else await page.keyboard.press('m')
       await page.waitForFunction(()=>!longway.sound.enabled&&longway.sound.ctx.state==='suspended')
       const cold=requests.length
       if(!mobile){

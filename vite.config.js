@@ -1,6 +1,7 @@
 import {defineConfig} from 'vite'
 import {createHash} from 'node:crypto'
 import {readdirSync,readFileSync} from 'node:fs'
+import sharp from 'sharp'
 
 // Isolate the local, entirely self-hosted game for the dedicated high-
 // resolution simulation clock. Static hosts can also use timer mode.
@@ -10,26 +11,76 @@ const headers={
 }
 // Vite fingerprints its bundles, but copies public/ unchanged. Version
 // each master separately so changing a song never expires the terrain.
-function file(path){
-  const data=readFileSync('public/'+path)
+function fingerprint(data){
   return {bytes:data.length,version:createHash('sha256').update(data).digest('hex').slice(0,16)}
 }
-export default defineConfig(({command})=>{
-  const media={}
+// Reduce before download and decode. A full-size survey plus its resized
+// copy would otherwise coexist in Safari's image cache. Halving both axes
+// preserves the atlas layout and keeps compression blocks aligned.
+async function compactImage(path,bytes){
+  const image=sharp(bytes)
+  const {width,height}=await image.metadata()
+  const limit=path.startsWith('terrain/')?1536:1024
+  let divisor=1
+  while(Math.max(width,height)/divisor>limit)divisor*=2
+  if(divisor===1)return
+  image.resize(width/divisor,height/divisor)
+  // Several maps pack independent masks into the colour channels.
+  if(path.endsWith('.jpg'))return image.jpeg({quality:94,chromaSubsampling:'4:4:4'}).toBuffer()
+  return image.webp({lossless:true,effort:2}).toBuffer()
+}
+export default defineConfig(async({command,isPreview})=>{
+  if(isPreview)return {
+    plugins:[{
+      // The static preview middleware normally omits headers on a 304.
+      // WebKit checks worker isolation even when reusing its cached body.
+      name:'preview-worker-isolation',
+      configurePreviewServer(server){
+        server.middlewares.use((req,res,next)=>{
+          for(const [key,value] of Object.entries(headers))res.setHeader(key,value)
+          next()
+        })
+      }
+    }]
+  }
+  const media={},variants=new Map()
   for(const folder of ['terrain','models','textures','sound']){
     for(const name of readdirSync('public/'+folder)){
-      if(!name.startsWith('.'))media[folder+'/'+name]=file(folder+'/'+name)
+      if(name.startsWith('.'))continue
+      const path=folder+'/'+name,data=readFileSync('public/'+path)
+      media[path]=fingerprint(data)
+      if(!/\.(jpg|webp)$/.test(path))continue
+      const small=await compactImage(path,data)
+      if(!small)continue
+      const variant=folder+'/mobile/'+name
+      variants.set(variant,small)
+      media[variant]=fingerprint(small)
+      media[path].compact=variant
     }
   }
-  const cover=file('cover.webp')
+  const cover=fingerprint(readFileSync('public/cover.webp'))
   return {
     server:{headers},
     preview:{headers},
     define:{__LONGWAY_MEDIA__:JSON.stringify(media)},
     plugins:[{
-      name:'version-cover',
+      name:'versioned-media',
+      buildStart(){
+        if(command==='build')for(const [fileName,source] of variants){
+          this.emitFile({type:'asset',fileName,source})
+        }
+      },
+      configureServer(server){
+        server.middlewares.use((req,res,next)=>{
+          const path=req.url.slice(1).split('?')[0]
+          if(!variants.has(path))return next()
+          res.setHeader('Content-Type',path.endsWith('.jpg')?'image/jpeg':'image/webp')
+          res.setHeader('Cache-Control','no-cache')
+          res.end(variants.get(path))
+        })
+      },
       transformIndexHtml(html){
-        return command==='build'?html.replace('/cover.webp','/cover.webp?v='+cover.version):html
+        return command==='build'?html.replaceAll('/cover.webp','/cover.webp?v='+cover.version):html
       }
     }],
     build:{chunkSizeWarningLimit:1150}

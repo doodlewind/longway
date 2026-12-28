@@ -1,4 +1,6 @@
 import {gridView} from './grid-view.js'
+import {mobile,picture} from './picture.js'
+import {watchGraphics,WebGPUUnavailable} from './graphics.js'
 import {compactUniformWrites} from './gpu.js'
 import {deltaBlocks} from './floodplain.js'
 import {neighborhood,requests} from './requests.js'
@@ -29,7 +31,7 @@ import { frame,TILE,originAt } from './route.js'
 export async function prepare(canvas,width,height,loading,quality='film',stations=[]){
   loading?.stage('webgpu')
   const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
-  if(!adapter)throw new Error('WebGPU is unavailable. Try a compatible browser with hardware acceleration enabled.')
+  if(!adapter)throw new WebGPUUnavailable()
   const requiredLimits={}
   for(const k in adapter.limits) if(typeof adapter.limits[k]==='number')requiredLimits[k]=adapter.limits[k]
   const renderer=new T.WebGPURenderer({canvas,reversedDepthBuffer:true,antialias:false,alpha:false,powerPreference:'high-performance',requiredLimits})
@@ -49,17 +51,29 @@ export async function prepare(canvas,width,height,loading,quality='film',station
     if(buf.key!==undefined)reflection.install(buf)
     else addTile(buf)
   })
-  renderer.backend.device.lost.then(()=>request.stop('The graphics device disconnected.'))
-  // Generate the warmups while decoding the scene. The final station
-  // is the full opening shot and needs the entire road corridor.
-  for(const [i,s] of stations.entries()){
-    for(const job of neighborhood(s,i<stations.length-1))request.prefetch(job)
+  const lost=loading?.onDeviceLost
+  const stop=()=>request.stop('The graphics device disconnected.')
+  if(lost)watchGraphics(renderer,()=>{stop();lost()})
+  else renderer.backend.device.lost.then(stop)
+  // Avoid parking every warmup's geometry in memory during decoding on
+  // a phone. Prepare one view ahead, then the full opening corridor.
+  const compact=mobile&&quality!=='film'
+  let upcoming=0
+  function prefetch(needed){
+    if(upcoming>=stations.length)return
+    const s=stations[upcoming++]
+    for(const job of neighborhood(s,upcoming<stations.length)){
+      if(!needed||needed(job))request.prefetch(job)
+    }
   }
-  const [a]=await Promise.all([assets(loading?.download,quality==='film'),simplifierReady]).catch(error=>{
+  if(compact)prefetch()
+  else while(upcoming<stations.length)prefetch()
+  const [a]=await Promise.all([assets(loading?.download,quality==='film',loading?.signal),simplifierReady]).catch(error=>{
     request.stop(error.message)
     throw error
   })
   compactUniformWrites(renderer.backend)
+  loading?.signal.throwIfAborted()
   const delta=deltaBlocks(a.massif)
   worker.postMessage({delta},[delta.buffer])
   const compression=!new URLSearchParams(location.search).has('rawRoad')
@@ -72,7 +86,7 @@ export async function prepare(canvas,width,height,loading,quality='film',station
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,width/height,.06,41000)
   const light=lighting(scene,a,renderer,quality),sun=sunMaps(renderer,light,quality),peaks=massif(scene,a,light,renderer)
   await loading?.stage('lighting')
-  const cubeSize=q=>q==='low'?256:q==='medium'?384:512
+  const cubeSize=q=>picture(q).cube
   const edge=cubeSize(quality)
   const cube=new T.CubeRenderTarget(edge,{depthTexture:new T.CubeDepthTexture(edge,T.FloatType),type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const changedFaces=new Set()
@@ -80,7 +94,7 @@ export async function prepare(canvas,width,height,loading,quality='film',station
   const bounce=radiance(renderer,scene,light,cube)
   const crowns=shade(renderer,light)
   const volume=probes(renderer,light,sun)
-  const pavementCache=pavement(renderer,compression)
+  const pavementCache=pavement(renderer,compression,compact)
   a.wear=pavementCache.pages
   a.bead=pavementCache.normal
   a.roughness=pavementCache.roughness
@@ -130,12 +144,12 @@ export async function prepare(canvas,width,height,loading,quality='film',station
     corridor.set(buf.id,{group,ground,road,items,grass:buf.grass,tussocks:buf.tussocks,sward:buf.sward,
       shrubs:buf.shrubs,highCrowns:buf.highCrowns,conifers:buf.conifers,points:buf.points,sod:buf.sod})
   }
+  const missing=job=>typeof job==='number'?!corridor.has(job):!reflection.has(job.water,job.lap)
   function stream(s,brief=false,progress) {
     const id=Math.floor(s/TILE)
     const pending=[]
     for(const job of neighborhood(s,brief)){
-      if(typeof job==='number'?corridor.has(job):reflection.has(job.water,job.lap))continue
-      pending.push(request(job))
+      if(missing(job))pending.push(request(job))
     }
     for(const [key,{group}] of corridor){
       if(key<id-5||key>id+12){
@@ -150,6 +164,7 @@ export async function prepare(canvas,width,height,loading,quality='film',station
         corridor.delete(key)
       }
     }
+    if(brief)prefetch(missing)
     if(!progress)return Promise.all(pending)
     let done=0
     progress(0,pending.length)

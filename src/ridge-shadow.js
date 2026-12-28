@@ -79,7 +79,7 @@ export function ridgeShadow(renderer,light,view){
   const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
     entries:[{binding:0,resource:{buffer:params}}]})
   const camera={matrixWorld:new T.Matrix4(),matrixWorldInverse:new T.Matrix4(),projectionMatrix:view.projected.value}
-  const target={isPlanar:true,width:2048}
+  const target={isPlanar:true,width:view.node.value.image.width}
   const cache=new WeakMap()
   function bindings(geo){
     if(cache.has(geo))return cache.get(geo)

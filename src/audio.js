@@ -1,7 +1,7 @@
 import {clamp,mod,rng,smooth} from './route.js'
 import {media} from './media.js'
 
-// All masters are local, original recordings generated for Longway.
+// All masters are local, original recordings generated for Endless Road.
 export const playlist=[
   ['daybreak','First Light'],['drift','Slow Water'],['pass','Above the Pass'],
   ['needles','Through the Pines'],['ebb','Afterglow']
