@@ -1,6 +1,6 @@
 // Run against the built game. Move between locations with the normal
-// navigator, then leave the simulation, presentation and audio clocks
-// running. Check the real switches and displayed pixels on both layouts.
+// navigator and let the drive reach each interaction in real time.
+// Check the real switches and displayed pixels on both layouts.
 import {chromium,webkit,devices} from 'playwright'
 import {muteSpeakers,watchGPU} from './browser-checks.mjs'
 import {mkdir} from 'node:fs/promises'
@@ -70,6 +70,22 @@ try{
     await settled()
   }
   const shot=tag=>page.screenshot({path:prefix+tag+'.png'})
+  // The cars close by ~33 m/s. Encoding the previous screenshot can
+  // consume the entire wave on a busy host. Use the game's still mode
+  // at the actual pose, without seeking, slowing time or posing the car.
+  async function passingShot(tag){
+    await until(tag=>{
+      const car=endlessRoad.drive.state.visits.other
+      if(!car)return false
+      const ready=tag==='approach'?car.gap<116:tag==='lights'?car.beam>.7:
+        car.wave>.97&&car.gap<17
+      if(ready)endlessRoad.pause(true)
+      return ready
+    },tag)
+    await settled()
+    await shot(tag)
+    await press('p')
+  }
   const filter=()=>read(()=>getComputedStyle(document.getElementById('road')).imageRendering)
   async function twoThumbs(){
     // Brake with one finger on the road. The second contact doesn't
@@ -254,8 +270,7 @@ try{
     await seek(meeting-196)
     await view(PHONE?0:2)
     await press('p')
-    await until(()=>endlessRoad.drive.state.visits.other?.gap<116)
-    await shot('approach')
+    await passingShot('approach')
     if(PHONE)await click('signal')
     else await at('lights')
     const reply=await read(()=>{
@@ -264,10 +279,8 @@ try{
     })
     console.log('signal at',reply)
     assert.ok(reply.gap>0&&reply.reply!=null)
-    await until(()=>endlessRoad.drive.state.visits.other?.beam>.7)
-    await shot('lights')
-    await until(()=>endlessRoad.drive.state.visits.other?.wave>.97&&endlessRoad.drive.state.visits.other.gap<17)
-    await shot('wave')
+    await passingShot('lights')
+    await passingShot('wave')
     await until(()=>endlessRoad.drive.state.visits.other?.gap< -32)
     assert.equal(await read(()=>Number.isFinite(endlessRoad.drive.state.visits.missed)),false)
     await press('p')
