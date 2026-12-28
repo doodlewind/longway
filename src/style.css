@@ -177,7 +177,7 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
 /* Leave the dials clear as Cinema widens back to the driver's view. */
 @media (orientation:portrait){
   #missed-wave{font-size:clamp(15px,4.1vw,17px);text-shadow:0 0 2px #050a10,0 1px 4px #050a10,0 1px 11px #030811}
-  #missed-wave.inside{bottom:39.6%}
+  #missed-wave.inside{bottom:46.5%}
 }
 #signal{
   position:fixed;right:max(var(--edge),env(safe-area-inset-right));bottom:max(29%,128px);z-index:2;

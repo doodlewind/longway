@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {sites,arrival} from '../src/encounters/visits.js'
 import {inks} from '../src/intro/inks.js'
+import {dialSeat,instrumentPod,layout} from '../src/instruments.js'
 
 const {URL_BASE='http://127.0.0.1:4180/',OUT='.cache/encounters/check',WEBKIT,PHONE=WEBKIT}=process.env
 const prefix=OUT+'/'+(WEBKIT?'webkit':'chrome')+(PHONE?'-touch-':'-')
@@ -282,10 +283,27 @@ try{
       // Keep the caption clear of the instruments both during the
       // passing shot and after Cinema returns to the regular cockpit.
       assert.ok(await note.evaluate(el=>el.classList.contains('inside')))
+      const pod=instrumentPod()
+      const rims=layout.map(([x,r])=>{
+        const {y,z}=dialSeat(x)
+        return pod.localToWorld(pod.position.clone().set(x,y+r+.003,z+.009)).toArray()
+      })
+      const clearance=()=>note.evaluate((el,rims)=>{
+        const {camera,auto}=endlessRoad.rt.world
+        const top=rims.map(rim=>auto.body.position.clone().fromArray(rim)
+          .applyMatrix4(auto.body.matrixWorld).project(camera))
+          .filter(p=>Math.abs(p.x)<1&&p.z>=0&&p.z<=1)
+          .map(p=>(1-p.y)*innerHeight/2)
+        return Math.min(...top)-el.getBoundingClientRect().bottom
+      },rims)
+      const close=await clearance()
       await until(()=>{
         const v=endlessRoad.drive.state
         return v.time-v.visits.missed>2.1
       })
+      const wide=await clearance()
+      console.log('portrait clearance above gauges (px)',close,wide)
+      for(const gap of [close,wide])assert.ok(Number.isFinite(gap)&&gap>=3,'Caption crosses the instruments')
       await shot('miss-wide')
     }
     await note.waitFor({state:'detached'})
