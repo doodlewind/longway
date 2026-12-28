@@ -37,9 +37,17 @@ Slow loading can hold the edit while roadside objects keep moving. Only
 the document clock can cut to the next era. If world assembly stalls
 that clock, the worker advances the current drawing independently. A
 late clock update cannot unwind the drawing or shorten the next caption.
-The worker schedules a drawing every 1/24 second. If presentation
-callbacks arrive late, the drive's sleeping clock supplies extra wake-ups.
-They share one deadline and one drawing slot. A long stall resets the
+The worker schedules a drawing every 1/24 second. With sound enabled,
+the drive's audio worklet can wake it directly over a MessageChannel,
+even during a long task on the page. This uses the player's existing
+audio context. It never changes the mix or sets the film time. The
+connection returns to the drive on a skip or the first live shot.
+Replays share the same worklet. A late setup cannot steal the connection
+after a skip.
+
+With sound off or worklets unavailable, the drive's sleeping clock
+supplies extra wake-ups if presentation callbacks arrive late. All
+sources share one deadline and one drawing slot. A long stall resets the
 deadline. A hidden tab stops both the worker clock and the film clock.
 The illustrated route notes remain available with `?intro=0`, a direct
 view or location, or reduced motion.
@@ -151,7 +159,8 @@ node tools/study-epochs.mjs 0 12 18 35 48.25 54 73 84 104
 node tools/check-leader.mjs        # production preview on port 4192
 node tools/check-intro-stream.mjs  # same preview, slow first load and warm replay
 node tools/check-intro-cadence.mjs # same preview, composited motion in each historical era
-node tools/check-intro-cadence.mjs --local --quick
+node tools/check-intro-cadence.mjs --sound
+node tools/check-intro-cadence.mjs --local --quick --sound
 node tools/check-intro.mjs --skip
 node tools/check-intro.mjs --watch
 node tools/check-intro.mjs --trace
@@ -174,6 +183,8 @@ callbacks separately from rendered frames.
 The cadence check records a small copy of Chrome's output with captions
 and controls hidden. It counts consecutive picture changes over 6.9 seconds
 per era. Capture adds overhead. Compare runs on the same machine.
+`--sound` enables the in-game mix while Chrome mutes the speakers.
+By default this check measures the muted opening.
 `--local` forces the fallback without transferred canvases. `--quick`
 samples the sprites, flat polygons and HD shaders.
 

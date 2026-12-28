@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
-import {audioClock} from '../src/audio-clock.js'
+import {audioClock,filmClock} from '../src/audio-clock.js'
 
 test('Audio device wakes stay within one quantum at common hardware rates',()=>{
   const worklet=readFileSync(new URL('../src/drive-clock.worklet.js',import.meta.url),'utf8')
@@ -34,12 +34,84 @@ test('Audio device wakes stay within one quantum at common hardware rates',()=>{
   }
 })
 
-test('Unsupported or blocked worklets never take down the normal drive',async()=>{
+test('Unsupported or blocked worklets leave both the film and drive on normal timers',async()=>{
   const calls=[]
   const master={connect:()=>calls.push('connect')}
   const post=()=>calls.push('pulse')
+  const {signal}=new AbortController()
+  await filmClock({},master,post,signal)
   await audioClock({},master,post)
   const blocked={audioWorklet:{addModule(){calls.push('load');return Promise.reject(new Error('blocked'))}}}
+  await filmClock(blocked,master,post,signal)
   await audioClock(blocked,master,post)
-  assert.deepEqual(calls,['load'])
+  assert.deepEqual(calls,['load','load'])
+})
+
+test('The same device moves between the drive and film without waking both',()=>{
+  let Processor
+  const worklet=readFileSync(new URL('../src/drive-clock.worklet.js',import.meta.url),'utf8')
+  const posted=[]
+  const context={
+    currentFrame:0,sampleRate:48000,
+    AudioWorkletProcessor:class{port={postMessage(){posted.push('game')}}},
+    registerProcessor(name,f){Processor=f}
+  }
+  runInNewContext(worklet,context)
+  const clock=new Processor()
+  function tick(){
+    clock.process()
+    context.currentFrame+=400
+  }
+  function channel(name){
+    return {postMessage(){posted.push(name)},close(){posted.push('close '+name)}}
+  }
+  tick()
+  clock.port.onmessage({data:channel('first')})
+  tick()
+  clock.port.onmessage({data:channel('second')})
+  tick()
+  clock.port.onmessage({data:null})
+  tick()
+  assert.deepEqual(posted,['game','first','close first','second','close second','game'])
+})
+
+test('A skip during worklet setup cannot redirect the live drive. Replays reuse one tap',async t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'AudioWorkletNode')
+  const wires=[],received=[]
+  t.after(()=>{
+    for(const port of [...received,...wires])port?.close()
+    if(original)Object.defineProperty(globalThis,'AudioWorkletNode',original)
+    else delete globalThis.AudioWorkletNode
+  })
+  const device={start(){},postMessage(port){wires.push(port)}}
+  globalThis.AudioWorkletNode=class{port=device}
+  const pending=Promise.withResolvers()
+  let loads=0,connections=0
+  const context={audioWorklet:{addModule(){loads++;return pending.promise}}}
+  const master={connect(){connections++}},pulse=()=>{}
+  const listen=abort=>filmClock(context,master,port=>received.push(port),abort.signal)
+  const skip=new AbortController()
+  const intro=listen(skip)
+  skip.abort()
+  const game=audioClock(context,master,pulse)
+  pending.resolve()
+  await Promise.all([intro,game])
+  assert.equal(received.length,0)
+  assert.equal(device.onmessage,pulse)
+  const unavailable=new AbortController()
+  await filmClock(context,master,()=>{throw new DOMException('Cannot transfer','DataCloneError')},unavailable.signal)
+  unavailable.abort()
+  assert.equal(wires.length,0)
+  assert.equal(device.onmessage,pulse)
+  for(let i=0;i<2;i++){
+    const play=new AbortController()
+    await listen(play)
+    assert.ok(wires.at(-1) instanceof MessagePort)
+    play.abort()
+    assert.equal(wires.at(-1),null)
+  }
+  assert.equal(received.length,2)
+  assert.equal(wires.length,4)
+  assert.equal(loads,1)
+  assert.equal(connections,1)
 })

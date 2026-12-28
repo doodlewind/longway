@@ -1,9 +1,24 @@
+import {filmClock} from '../audio-clock.js'
+
 // Own the transferable surfaces. The WebGPU canvas always stays on the
 // document thread and remains the first canvas in the DOM.
-export function titleReel(root){
+export function titleReel(root,sound){
   let plot=root.querySelector('.plot'),solid=root.querySelector('.solid')
   let worker,local,closed=false,latest,serial=0
   const waiting=new Map()
+  let session
+  function listen(active){
+    if(!active){
+      session?.abort()
+      session=null
+    }else if(!session){
+      session=new AbortController()
+      filmClock(sound.ctx,sound.master,beats=>{
+        if(worker)worker.postMessage({beats},[beats])
+        else beats.onmessage=()=>local?.beat()
+      },session.signal)
+    }
+  }
   function complete(ticket){
     for(const [k,resolve] of waiting)if(k<=ticket){resolve();waiting.delete(k)}
   }
@@ -20,6 +35,7 @@ export function titleReel(root){
     complete(event.ticket)
   }
   async function fallback(){
+    listen(false)
     worker?.terminate()
     worker=null
     const {animator}=await import('./animation.js')
@@ -46,6 +62,7 @@ export function titleReel(root){
   return {
     sync(clock,wait=false){
       if(closed)return
+      listen(!clock.hold&&sound.enabled&&sound.ctx)
       latest={...clock,ticket:++serial}
       const painted=wait?new Promise(resolve=>waiting.set(serial,resolve)):null
       if(worker)worker.postMessage(latest)
@@ -55,6 +72,7 @@ export function titleReel(root){
     finish(){
       if(closed)return
       closed=true
+      listen(false)
       worker?.terminate()
       local?.stop()
       plot.remove();solid.remove()

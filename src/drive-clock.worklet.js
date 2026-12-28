@@ -3,10 +3,18 @@
 // even when the device's sample rate isn't a multiple of 120.
 class DriveClock extends AudioWorkletProcessor {
   next=currentFrame
+  constructor(){
+    super()
+    this.port.onmessage=({data})=>{
+      this.film?.close()
+      this.film=data
+    }
+  }
   process(){
     if(currentFrame>=this.next){
       this.next+=sampleRate/120
-      this.port.postMessage(0)
+      const target=this.film||this.port
+      target.postMessage(0)
     }
     return true
   }

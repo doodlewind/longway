@@ -6,6 +6,7 @@ import {eras,modern} from '../src/intro/timeline.js'
 
 const {URL_BASE='http://127.0.0.1:4192/',W=1920,H=Math.round(W*9/16)}=process.env
 const local=process.argv.includes('--local'),quick=process.argv.includes('--quick')
+const listen=process.argv.includes('--sound')
 const browser=await chromium.launch({channel:'chrome',args:['--mute-audio']})
 try{
   const page=await browser.newPage({viewport:{width:+W,height:+H}})
@@ -17,6 +18,9 @@ try{
   })
   await page.goto(URL_BASE+'?rehearse&quality=high',{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.roadIntro?.ready)
+  const speaker=page.locator('#intro-audio')
+  if(await speaker.getAttribute('aria-pressed')!==String(listen))await page.keyboard.press('m')
+  await page.waitForFunction(on=>document.querySelector('#intro-audio').getAttribute('aria-pressed')===String(on),listen)
   // No caption fades, progress changes or button hovers may masquerade
   // as moving pictures. Warm both renderers before starting the sample.
   await page.addStyleTag({content:'#screening .supers,#screening .foot{display:none!important}'})

@@ -43,7 +43,7 @@ export function screening({prefs,sound,params,quality,select}){
   const inFlight=new Set()
   let painted=-Infinity,shown=false,paused=params.has('rehearse'),resized=true
   let wakeAt=0,completed=-Infinity,timer,deadline=Infinity
-  const reel=titleReel(root)
+  const reel=titleReel(root,sound)
   const cadence=wakeClock(()=>{if(performance.now()>=deadline-.8)pulse()})
   function label(){
     const on=!!(sound.enabled&&sound.ctx?.state==='running')

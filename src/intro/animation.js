@@ -10,6 +10,7 @@ export function animator({plot,solid},notify){
   let clock,exposure,due=0,frame,version=null,tail,width,height,stopped=false
   const elapsed=()=>performance.timeOrigin+performance.now()
   const cadence=wakeClock(pulse)
+  let lastBeat=-Infinity
   async function paint(msg,t,motion,hold){
     if(stopped)return
     if(width!==msg.width||height!==msg.height){
@@ -55,10 +56,10 @@ export function animator({plot,solid},notify){
   // If that happens, supplement them until the next pause. The two wake
   // sources share a single deadline and never queue a second live draw.
   function pulse(){
-    if(stopped||clock.hold||tail)return
+    if(stopped||!clock||clock.hold||tail)return
     const now=elapsed()
     if(now<due-1)return
-    if(due&&now>due+26)cadence(true)
+    if(due&&now>due+26&&now-lastBeat>88)cadence(true)
     due=nextTitleDeadline(now,due)
     exposure=projectTitle(clock,now,exposure)
     render(clock,exposure.t,exposure.motion,false)
@@ -74,6 +75,14 @@ export function animator({plot,solid},notify){
     due=0
   }
   return {
+    beat(){
+      // Retire the backup timer when the audio device starts waking
+      // us. Its ticks never set the playhead or enqueue extra pictures.
+      const now=elapsed()
+      if(now-lastBeat>88)cadence(false)
+      lastBeat=now
+      pulse()
+    },
     sync(msg){
       if(stopped)return
       clock=msg
