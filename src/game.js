@@ -7,6 +7,7 @@ import {audioClock} from './audio-clock.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime} from './realtime.js'
+import {compileView} from './gpu.js'
 
 function memory(){
   try{return JSON.parse(localStorage.getItem('longway.prefs'))||{}}
@@ -20,7 +21,8 @@ export async function game(canvas,params){
   const line=document.querySelector('#loadingline i'),status=document.querySelector('#loadstatus')
   function progress(value){
     line.style.transform='scaleX('+Math.max(.04,value)+')'
-    status.textContent=Math.floor(value*100)+'%   /   Southern Alps'
+    const message=Math.floor(value*100)+'%   /   Southern Alps'
+    if(status.textContent!==message)status.textContent=message
   }
   const prefs=memory()
   const selected=params.get('quality')||prefs.quality
@@ -75,7 +77,12 @@ export async function game(canvas,params){
     if(active&&crossOriginIsolated)clock=new Int32Array(new SharedArrayBuffer(4))
     ticker.postMessage(clock||active)
   }
+  let startupError
   const fail=e=>{
+    if(!app.started){
+      startupError??=e
+      return
+    }
     disarm()
     ticker.terminate()
     world.renderer.setAnimationLoop(null)
@@ -85,7 +92,8 @@ export async function game(canvas,params){
     console.error(e)
     document.querySelector('#problem').textContent='The drive stopped. '+e.message+' Reload the page to restart.'
   }
-  world.renderer.backend.device.lost.then(e=>{if(e.reason!=='destroyed')fail(new Error('The graphics device disconnected.'))})
+  const {device}=world.renderer.backend
+  device.lost.then(e=>{if(e.reason!=='destroyed')fail(new Error('The graphics device disconnected.'))})
   function adjust(){
     const {width,height,scale}=dimensions()
     adaptive.reset(scale)
@@ -94,10 +102,6 @@ export async function game(canvas,params){
     rt.scale(scale)
     redraw()
   }
-  window.addEventListener('resize',()=>{
-    clearTimeout(resizeTimer)
-    resizeTimer=setTimeout(adjust,168)
-  })
   function preset(q){
     if(!valid(q)||q===app.quality)return
     app.quality=q
@@ -302,22 +306,55 @@ export async function game(canvas,params){
     }catch(e){fail(e)}
   }
 
-  // Compile the actual passes, including the material variants which are
-  // only visible from a mirror, on a bridge or in a gallery. No shader
-  // stubs or later swaps on the first trip across a biome boundary.
-  for(const [i,[s,shot]] of locations.entries()){
-    await nextPaint()
-    await rt.preflight(initial(s),shot)
-    progress(.51+.36*(i+1)/locations.length)
+  const onError=event=>fail(new Error(event.error.message))
+  device.addEventListener('uncapturederror',onError)
+  try{
+    // Visit the real render targets, including materials visible only
+    // in a mirror, on a bridge or inside a gallery.
+    for(const [i,[s,shot]] of locations.entries()){
+      await nextPaint()
+      if(startupError)throw startupError
+      const show=t=>progress(.57+.3*((i+t)/locations.length))
+      await rt.preflight(initial(s),shot,show)
+      show(1)
+    }
+    await rt.stream(v.s)
+    progress(.91)
+    // A chapter jump can evict the last mesh using a road/ground
+    // pipeline. A resize also creates a new screen pass. If any draws
+    // had to wait for compilation, repeat the whole cut, including
+    // both reflection bounces and sample one of a paused exposure.
+    for(;;){
+      adjust()
+      const {shot}=director.frame(v,0,profile.width/profile.height)
+      const created=await compileView(world.renderer,()=>arrive(shot))
+      if(startupError)throw startupError
+      progress(.96)
+      if(created){
+        rt.temporal.discard()
+        await arrive(shot)
+      }
+      if(!app.paused)await rt.render(v,shot)
+      await nextPaint()
+      if(startupError)throw startupError
+      const now=dimensions()
+      if(now.width===profile.width&&now.height===profile.height)break
+    }
+  }catch(error){
+    ticker.terminate()
+    controls.dispose()
+    world.dispose()
+    throw error
+  }finally{
+    device.removeEventListener('uncapturederror',onError)
   }
-  await rt.stream(v.s)
-  progress(.94)
-  adjust()
-  const {shot}=director.frame(v,0,profile.width/profile.height)
-  await arrive(shot)
-  if(!app.paused)await rt.render(v,shot)
+  // Register the live listener only when a frame of the right size is
+  // ready. Resizing mid-compile would destroy its active render target.
+  window.addEventListener('resize',()=>{
+    clearTimeout(resizeTimer)
+    resizeTimer=setTimeout(adjust,168)
+  })
   progress(1)
-  await nextPaint()
   app.started=true
   openingUntil=performance.now()+1800
   ui.enable()

@@ -9,5 +9,12 @@ const headers={
 export default defineConfig({
   server:{headers},
   preview:{headers},
-  build:{chunkSizeWarningLimit:1150}
+  // Keep the engine's immutable URL stable across road, car and shader
+  // edits. The film, game and lab entries all use the same Three build.
+  build:{
+    chunkSizeWarningLimit:1150,
+    rolldownOptions:{output:{
+      codeSplitting:{groups:[{name:'three',test:/[\\/]node_modules[\\/]three[\\/]/}]}
+    }}
+  }
 })

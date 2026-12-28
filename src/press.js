@@ -210,11 +210,40 @@ export function blockPress(renderer,input,levels,rows) {
 // The finer level comes from photographed aggregate. Retain the full
 // resolution close to the wheels (0.85 and 2.1 mm / texel) without keeping
 // the large 32-bit source images resident.
-export const surfaceMaps=['asphalt','chip','seal','asphalt-n','chip-n','shale-n','powder-n','rock','shale','powder',
-  'grass','ground','scree','talus','beds','splits','meadow','horizon','slopes','ice','karst','gorge','deposition','channels','bars','firn']
-export function pressSurfaces(renderer,assets){
+const detail=['asphalt','chip','seal','asphalt-n','chip-n','shale-n','powder-n','rock','shale','powder',
+  'grass','ground','scree','talus','beds','splits','meadow']
+const survey=['ice','karst','gorge','deposition','channels','bars','firn']
+export const surfaceMaps=[...detail,'horizon','slopes',...survey]
+
+// Hint just one large JPEG ahead. Load errors still propagate through the
+// original promise. A browser can discard speculative decodes under memory
+// pressure, in which case initTexture will do the normal synchronous upload.
+export async function* surfaceSequence(jobs){
+  const hint=name=>jobs.get(name).then(map=>map.image.decode?.()).catch(()=>{})
+  const first=hint('slopes')
+  for(const name of detail)yield await jobs.get(name)
+  await first
+  const slopes=await jobs.get('slopes')
+  await hint('horizon')
+  let pending=hint(survey[0])
+  // The green channel of horizon comes from the blue channel of slopes.
+  // Keep the source alive until both textures have been packed.
+  yield await jobs.get('horizon')
+  yield slopes
+  for(const [i,name] of survey.entries()){
+    await pending
+    if(i+1<survey.length)pending=hint(survey[i+1])
+    yield await jobs.get(name)
+  }
+}
+
+export async function pressSurfaces(renderer,jobs,step,signal){
+  signal?.throwIfAborted()
   const {device}=renderer.backend
-  if(!device.features.has('texture-compression-bc'))return
+  if(!device.features.has('texture-compression-bc')){
+    step(surfaceMaps.length)
+    return
+  }
   const code=blocks+`
 @compute @workgroup_size(8,8)
 fn aggregate(@builtin(global_invocation_id) id:vec3u){
@@ -265,12 +294,17 @@ fn masks(@builtin(global_invocation_id) id:vec3u){
   const module=device.createShaderModule({label:'Film / surfaces',code})
   const pipe=entryPoint=>device.createComputePipeline({layout:'auto',compute:{module,entryPoint}})
   const colour=pipe('aggregate'),relief=pipe('mineral'),masks=pipe('masks'),occlusion=pipe('occlusion')
-  const planes=surfaceMaps
-  const buffer=device.createBuffer({size:Math.max(...planes.map(name=>assets[name].image.width*assets[name].image.height)),usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC})
-  renderer.initTexture(assets.slopes)
-  const topo=renderer.backend.get(assets.slopes).texture
-  for(const name of planes){
-    const map=assets[name],{width,height}=map.image
+  const result={}
+  let buffer,tick=performance.now()
+  function pack(map,topo){
+    const {name,image:{width,height}}=map
+    // The next source can still be in flight. Grow the staging buffer
+    // only when necessary, including WebGPU's 256-byte row padding.
+    const bytes=Math.ceil(width/64)*256*(height/4)
+    if(!buffer||buffer.size<bytes){
+      buffer?.destroy()
+      buffer=device.createBuffer({size:bytes,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC})
+    }
     renderer.initTexture(map)
     const source=renderer.backend.get(map).texture
     const normal=name.endsWith('-n')||['slopes','horizon','gorge','talus'].includes(name)
@@ -299,9 +333,30 @@ fn masks(@builtin(global_invocation_id) id:vec3u){
       enc.copyBufferToTexture({buffer,bytesPerRow:Math.ceil(size.width/64)*256},{texture,mipLevel:i},size)
     }
     device.queue.submit([enc.finish()])
-    assets[name]=compressed
+    result[name]=compressed
     map.dispose()
     map.image.close?.()
+    map.image=null
   }
-  buffer.destroy()
+  try{
+    for await(const map of surfaceSequence(jobs)){
+      signal?.throwIfAborted()
+      let topo
+      if(map.name==='horizon'){
+        const slopes=await jobs.get('slopes')
+        signal?.throwIfAborted()
+        renderer.initTexture(slopes)
+        topo=renderer.backend.get(slopes).texture
+      }
+      pack(map,topo)
+      step()
+      if(performance.now()-tick>=65){
+        await new Promise(resolve=>setTimeout(resolve,0))
+        tick=performance.now()
+      }
+    }
+    return result
+  }finally{
+    buffer?.destroy()
+  }
 }

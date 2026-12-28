@@ -1,0 +1,108 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {compileView} from '../src/gpu.js'
+import {pressSurfaces,surfaceMaps,surfaceSequence} from '../src/press.js'
+
+const image=(name,decode)=>({name,image:{decode}})
+function sources(){
+  return new Map(surfaceMaps.map(name=>[name,Promise.resolve(image(name))]))
+}
+
+test('Surface packing can start before the survey arrives and holds the slope source for horizon',async()=>{
+  const jobs=sources()
+  const slopes=Promise.withResolvers()
+  jobs.set('slopes',slopes.promise)
+  const primed=[]
+  for(const name of ['horizon','ice','karst','gorge','deposition','channels','bars','firn']){
+    jobs.set(name,Promise.resolve(image(name,()=>primed.push(name))))
+  }
+  const it=surfaceSequence(jobs)
+  const first=await it.next()
+  assert.equal(first.value.name,'asphalt')
+  assert.deepEqual(primed,[])
+  slopes.resolve(image('slopes',()=>primed.push('slopes')))
+  const names=['asphalt']
+  for await(const item of it){
+    names.push(item.name)
+    if(item.name==='horizon')assert.deepEqual(primed,['slopes','horizon','ice'])
+    if(item.name==='ice')assert.deepEqual(primed,['slopes','horizon','ice','karst'])
+  }
+  assert.deepEqual(names,surfaceMaps)
+  assert.equal(new Set(names).size,names.length)
+  assert.equal(names.indexOf('horizon')+1,names.indexOf('slopes'))
+})
+
+test('Only speculative decode failures can fall back to the source texture',async()=>{
+  const jobs=sources()
+  jobs.set('slopes',Promise.resolve(image('slopes',async()=>{throw Error('Evicted')})))
+  const packed=[]
+  for await(const map of surfaceSequence(jobs))packed.push(map.name)
+  assert.deepEqual(packed,surfaceMaps)
+  jobs.set('ice',Promise.reject(new Error('Ice request failed')))
+  await assert.rejects(async()=>{
+    for await(const map of surfaceSequence(jobs))assert.notEqual(map.name,'ice')
+  },/Ice request failed/)
+})
+
+test('Without BC the renderer keeps every source and completes the texture stage',async()=>{
+  const jobs=sources()
+  const device={features:new Set()}
+  let steps=0
+  assert.equal(await pressSurfaces({backend:{device}},jobs,n=>{steps+=n}),undefined)
+  assert.equal(steps,surfaceMaps.length)
+  assert.equal((await jobs.get('ice')).name,'ice')
+})
+
+function fixture(){
+  const backend={
+    get:key=>key,
+    createRenderPipeline(object,list=null){
+      if(list===null){
+        object.pipeline.pipeline={}
+        return
+      }
+      list.push(object.job.promise.then(()=>{
+        if(object.failed)object.pipeline.error=true
+        else object.pipeline.pipeline={}
+      }))
+    }
+  }
+  const item=()=>({material:{type:'glass'},pipeline:{},job:Promise.withResolvers()})
+  return {backend,item,create:backend.createRenderPipeline}
+}
+
+test('Hidden views await both reflected and primary pipelines and restore normal drawing',async()=>{
+  const {backend,item,create}=fixture()
+  const mirror=item(),primary=item()
+  const native=[],drawn=Promise.withResolvers()
+  let visible=false
+  const ready=compileView({backend},async()=>{
+    backend.createRenderPipeline(mirror)
+    backend.createRenderPipeline(primary,native)
+    await Promise.all(native)
+    drawn.resolve()
+  }).then(result=>{visible=true;return result})
+  assert.equal(native.length,1)
+  primary.job.resolve()
+  await drawn.promise
+  assert.ok(primary.pipeline.pipeline)
+  assert.equal(visible,false)
+  mirror.job.resolve()
+  assert.equal(await ready,2)
+  assert.equal(await compileView({backend},()=>{}),0)
+  assert.equal(backend.createRenderPipeline,create)
+  const next=item()
+  backend.createRenderPipeline(next)
+  assert.ok(next.pipeline.pipeline)
+})
+
+test('Failed preflight keeps the image covered and restores the renderer on every path',async()=>{
+  const {backend,item,create}=fixture()
+  const glass=item()
+  glass.failed=true
+  glass.job.resolve()
+  await assert.rejects(compileView({backend},()=>backend.createRenderPipeline(glass)),/glass/)
+  assert.equal(backend.createRenderPipeline,create)
+  await assert.rejects(compileView({backend},()=>{throw Error('Viewer lost')}),/Viewer lost/)
+  assert.equal(backend.createRenderPipeline,create)
+})

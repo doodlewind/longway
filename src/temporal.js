@@ -498,6 +498,18 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     }
   }
   size(width,height)
+  // The motion attachment changes both the shader outputs and the
+  // pipeline layout. Compile with the exact target used by draw().
+  async function compile(scene,camera,report){
+    renderer.setMRT(motionData.channels)
+    renderer.setRenderTarget(current)
+    try{
+      await renderer.compileAsync(scene,camera,null,e=>report(e.loaded/e.total))
+    }finally{
+      renderer.setMRT(null)
+      renderer.setRenderTarget(null)
+    }
+  }
   function draw(scene,camera,dt,cut=false,strength=1,speed=0,origin=0,focus,still){
     const w=current.width,h=current.height
     cut=cut||!frame
@@ -573,5 +585,8 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     contact.dispose();stock.dispose();lens.destroy()
     marks.destroy();rain.dispose()
   }
-  return {draw,size,dispose,stock,get image(){return current},get frames(){return frame}}
+  // Discard one covered frame before repeating a full cut. Keep the same
+  // subpixel position, contact sampling, grain and history destination.
+  function discard(){if(frame)frame--}
+  return {draw,compile,discard,size,dispose,stock,get image(){return current},get frames(){return frame}}
 }

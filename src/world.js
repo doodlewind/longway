@@ -1,6 +1,7 @@
 import {gridView} from './grid-view.js'
 import {compactUniformWrites} from './gpu.js'
 import {deltaBlocks} from './floodplain.js'
+import {BLOCK} from './mountain-grid.js'
 import {neighborhood,requests} from './requests.js'
 import {terrainLayer,groundView,stageTerrain} from './relief.js'
 import {shade} from './shade.js'
@@ -10,7 +11,6 @@ import {portals} from './portals.js'
 import {grass} from './grass.js'
 import {populations} from './instances.js'
 import {pavement} from './pavement.js'
-import {pressSurfaces} from './press.js'
 import {radiance} from './irradiance.js'
 import {sunMaps} from './sun.js'
 import * as T from 'three/webgpu'
@@ -40,6 +40,24 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   const worker=new Worker(new URL('./tiles.worker.js',import.meta.url),{type:'module'})
+  const manager=new T.LoadingManager()
+  function dispose(){
+    manager.abort()
+    worker.terminate()
+    // An init failure may itself have triggered cleanup. Keep the
+    // original error, even if disposing the device also fails.
+    renderer.dispose().catch(error=>console.warn('Renderer cleanup failed',error))
+  }
+  try{
+    const world=await assemble(renderer,worker,manager,width,height,progress,quality,stations)
+    world.dispose=dispose
+    return world
+  }catch(error){
+    dispose()
+    throw error
+  }
+}
+async function assemble(renderer,worker,manager,width,height,progress,quality,stations){
   const request=requests(worker,buf=>{
     if(buf.key!==undefined)reflection.install(buf)
     else addTile(buf)
@@ -49,16 +67,27 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
   for(const [i,s] of stations.entries()){
     for(const job of neighborhood(s,i<stations.length-1))request.prefetch(job)
   }
-  const [a]=await Promise.all([assets(progress,quality==='film'),renderer.init(),simplifierReady]).catch(error=>{
-    worker.terminate()
-    throw error
-  })
-  if(!renderer.backend.isWebGPUBackend)throw new Error('WebGPU renderer initialization failed.')
-  compactUniformWrites(renderer.backend)
-  const delta=deltaBlocks(a.massif)
-  worker.postMessage({delta},[delta.buffer])
   const compression=!new URLSearchParams(location.search).has('rawRoad')
-  if(compression)pressSurfaces(renderer,a)
+  const rendererReady=renderer.init().then(()=>{
+    if(!renderer.backend.isWebGPUBackend)throw new Error('WebGPU renderer initialization failed.')
+    return renderer
+  })
+  // The eight tiles by the river mouth can start as soon as the first
+  // height survey arrives, even while the other maps are being packed.
+  function onSurvey(data){
+    if(!data.length||data.length%BLOCK)throw new Error('Incomplete terrain survey.')
+    const delta=deltaBlocks(data)
+    worker.postMessage({delta},[delta.buffer])
+  }
+  const loading=assets({progress:p=>progress(p*.76),film:quality==='film',
+    rendererReady:compression?rendererReady:null,manager,onSurvey})
+  const [a]=await Promise.all([loading,rendererReady,simplifierReady])
+  compactUniformWrites(renderer.backend)
+  async function present(value){
+    progress(value)
+    if(stations.length)await new Promise(requestAnimationFrame)
+  }
+  await present(.77)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,width/height,.06,41000)
   const light=lighting(scene,a,renderer,quality),sun=sunMaps(renderer,light,quality),peaks=massif(scene,a,light,renderer)
   const cubeSize=q=>q==='low'?256:q==='medium'?384:512
@@ -74,10 +103,13 @@ export async function prepare(canvas,width,height,progress=()=>{},quality='film'
   a.bead=pavementCache.normal
   a.roughness=pavementCache.roughness
   const mats=surfaceMaterials(a,light,cube.texture)
+  await present(.82)
   const shapes={...nature(a,light),...outcrops(a,light),...roadside(a,light)}
+  await present(.91)
   const cuttings=portals(scene,a,light,mats),cascade=waterfalls(scene,a,light,renderer)
   const reflection=water(scene,a,light,cube.texture,renderer,quality==='film')
   const auto=automobile(scene,a,cube.texture,light)
+  await present(.97)
   const meadow=grass(renderer,scene,light,a)
   const props=populations(renderer,scene,sun,shapes,meadow.cards)
   const corridor=new Map()

@@ -1,22 +1,38 @@
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {surfaceMaps} from './press.js'
+import {pressSurfaces,surfaceMaps} from './press.js'
 const root=import.meta.env?.BASE_URL||'/'
-export async function assets(progress=()=>{},film=true){
-  const loader=new T.TextureLoader(),gltf=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+export async function assets({progress,film,rendererReady,manager,onSurvey}){
+  const {signal}=manager.abortController
+  const loader=new T.TextureLoader(manager),gltf=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder)
   // Decode the local WebP maps while the terrain worker is running.
   // The large aerial survey stays on demand so its full-resolution
   // images never have to coexist in the bitmap cache.
-  const bitmap=new T.ImageBitmapLoader().setOptions({premultiplyAlpha:'none'})
+  const bitmap=new T.ImageBitmapLoader(manager).setOptions({premultiplyAlpha:'none'})
   const image=async url=>{
     const pixels=await bitmap.loadAsync(url)
     const t=new T.Texture(pixels)
     t.needsUpdate=true
     return t
   }
-  const a={},jobs=[]
-  const put=(name,p)=>jobs.push(p.then(value=>{a[name]=value;progress(Object.keys(a).length/jobs.length)}))
+  const a={},jobs=new Map()
+  let done=0
+  const step=(count=1)=>{
+    if(signal.aborted)return
+    done+=count
+    progress(done/(jobs.size+(rendererReady?surfaceMaps.length:0)))
+  }
+  const put=(name,p)=>jobs.set(name,p.then(value=>{
+    if(signal.aborted){
+      value.image?.close?.()
+      signal.throwIfAborted()
+    }
+    if(name==='massif')onSurvey(value)
+    a[name]=value
+    step()
+    return value
+  },error=>{throw new Error('Could not load '+name+'.',{cause:error})}))
   for(let name of ['targa','coat','portrait','honey','claret','gravel','basalt','granite']){
     put(name,gltf.loadAsync(root+'models/'+name+'.glb').then(x=>x.scene))
   }
@@ -38,9 +54,18 @@ export async function assets(progress=()=>{},film=true){
       return t
     }))
   }
-  for(const file of ['massif','needles'])put(file,fetch(root+'terrain/'+file+'.bin').then(r=>r.arrayBuffer()).then(b=>new Uint16Array(b)))
-  put('sight',fetch(root+'terrain/sight.bin').then(r=>
+  async function terrain(file){
+    const response=await fetch(root+'terrain/'+file+'.bin',{signal})
+    if(!response.ok)throw new Error('Terrain request failed with HTTP '+response.status)
+    return response
+  }
+  for(const file of ['massif','needles'])put(file,terrain(file).then(r=>r.arrayBuffer()).then(b=>new Uint16Array(b)))
+  put('sight',terrain('sight').then(r=>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()))
-  await Promise.all(jobs)
-  return a
+  // Each texture can be uploaded as soon as its own request completes.
+  // Keep the source promises immutable. A late loader must never replace
+  // a finished GPU texture with its already disposed source.
+  const packing=rendererReady?.then(renderer=>pressSurfaces(renderer,jobs,step,signal))
+  const [compressed]=await Promise.all([packing,...jobs.values()])
+  return Object.assign(a,compressed)
 }

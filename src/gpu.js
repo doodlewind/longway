@@ -2,6 +2,33 @@
 // r188 adapter in one place. Indirect draw arguments are always uint32.
 import * as T from 'three/webgpu'
 import {AttributeType} from 'three/src/renderers/common/Constants.js'
+
+// Keep the cube faces, mirrors and optional lake view in the same async
+// pipeline queue as compileAsync's main view. They have their own targets,
+// depth state and clipping planes. r188 skips draws with unfinished
+// pipelines, so this is only safe under the loading cover. Return the
+// number created so the caller knows whether it must redraw the view.
+export async function compileView(renderer,draw){
+  const {backend}=renderer
+  const create=backend.createRenderPipeline
+  const pending=[],entries=[]
+  backend.createRenderPipeline=function(object,list){
+    create.call(this,object,list??pending)
+    entries.push({state:this.get(object.pipeline),material:object.material.type})
+  }
+  try{
+    await draw()
+    await Promise.all(pending)
+    // r188 reports shader errors on the pipeline and resolves the batch.
+    // Keep the cover up if even one of the required views failed.
+    const failed=entries.find(({state})=>state.error||!state.pipeline)
+    if(failed)throw new Error('Could not compile '+failed.material)
+    return entries.length
+  }finally{
+    backend.createRenderPipeline=create
+  }
+}
+
 // Three r188 keeps an authoritative CPU copy of every node uniform
 // group. Its backend normally sends the modified ranges separately.
 // Our light and camera matrices leave many short islands of changes.

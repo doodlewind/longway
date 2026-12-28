@@ -70,6 +70,7 @@ node tools/south-island.mjs film live
 
 # Survey masks, visibility, motion, resizing and frame pacing
 node tools/check-ready.mjs
+URL_BASE=http://localhost:4180/ node tools/check-load-errors.mjs
 node tools/check-controls.mjs
 node tools/check-surfaces.mjs
 RAW=1 node tools/check-surfaces.mjs
@@ -84,6 +85,8 @@ node tools/cadence-report.mjs inlet
 ```
 
 The film command updates the JPEG gallery in [film/](film/). The PNGs, timings and local comparisons go under `.cache/`. The game runs independently of the study photos and terrain generation tools. To reproduce the review movie, install FFmpeg and run `npm run reel` with the development server running.
+
+During loading the game packs textures as they arrive, prepares five camera views and checks the selected opening shot. The readiness check resizes the window with a shader still compiling. The load error check simulates a missing height survey and a failed shader in an isolated browser. Both errors should leave the cover in place with a message and stop the workers.
 
 For a full lap, start the performance check at `s=0` with `N=1830` and a fresh name. The report counts distinct WebGPU canvas textures acquired over elapsed time. It also reports overwritten textures, timing percentiles, changes of sampling width, the minimum length of continuous road ahead and radio tracks used during the test. Physical display timings depend on the compositor and monitor.
 

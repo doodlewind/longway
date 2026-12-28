@@ -1,6 +1,6 @@
 import {ViewBudget} from './budget.js'
 import {waterMeter} from './reflection-meter.js'
-import {stopwatch} from './gpu.js'
+import {stopwatch,compileView} from './gpu.js'
 import {motion,temporal} from './temporal.js'
 import {prepare} from './world.js'
 import {frameCar} from './lens.js'
@@ -10,7 +10,15 @@ import {TILE} from './route.js'
 
 const faces=[5,0,4,1,2,3]
 export async function realtime(canvas,width,height,progress=()=>{},quality='high',stations=[]){
-  const world=await prepare(canvas,width,height,p=>progress(p*.5),quality,stations)
+  const world=await prepare(canvas,width,height,p=>progress(p*.57),quality,stations)
+  try{
+    return createView(world,width,height,progress)
+  }catch(error){
+    world.dispose()
+    throw error
+  }
+}
+function createView(world,width,height,progress){
   const {renderer,camera,scene}=world
   const timer=stopwatch(renderer.backend.device)
   const budget=new ViewBudget()
@@ -46,11 +54,11 @@ export async function realtime(canvas,width,height,progress=()=>{},quality='high
   // Hidden views need every pipeline, including mirrors and the probe.
   // Leave view-dependent texture synthesis and the second reflection
   // bounce for the actual starting station under the loading screen.
-  async function preflight(v,shot){
+  async function preflight(v,shot,report=()=>{}){
     await stream(v.s,true)
-    return render(v,shot,1/24,true,true,1,0,true)
+    return compileView(renderer,()=>render(v,shot,1/24,true,true,1,0,report))
   }
-  function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
+  async function render(v,shot,dt=1/24,cut=false,refresh=false,shutter=1,pending=0,preflight=false,still){
     const start=performance.now()
     const tile=Math.floor(v.s/TILE)
     if(fault)throw fault
@@ -98,6 +106,7 @@ export async function realtime(canvas,width,height,progress=()=>{},quality='high
     const {shell}=world.auto.dash
     const cropped=shell.primary(camera,shot)
     try{
+      if(preflight)await temporalPass.compile(scene,camera,preflight)
       temporalPass.draw(scene,camera,dt,cut,shutter,v.speed,v.origin,optics(shot,camera.aspect),still)
     }finally{
       if(cropped)shell.restore()
