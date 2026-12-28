@@ -82,9 +82,9 @@ https://ambientcg.com/view?id=Rock051
 
 SOUND AND SOFTWARE
 
-Endless Road's original radio recordings and base engine sound were generated
-with Sound for this drive. The mixer and road, wind and water synthesis
-run in Web Audio.
+Endless Road's original radio, engine, gearbox and tyre sounds were generated
+with Sound for this drive. Web Audio mixes them with the wind and water
+and follows engine speed, throttle, clutch travel and camera position.
 
 Three.js and meshoptimizer are distributed under the MIT license.
 See THIRD-PARTY.txt beside this file for the copyright and license texts.

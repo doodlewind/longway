@@ -1,4 +1,7 @@
-import {Matrix4,Quaternion,Vector3} from 'three/webgpu'
+import {Euler,Matrix4,Quaternion,Vector3} from 'three/webgpu'
+import {knobPosition} from './selector.js'
+import {gate} from './gearbox.js'
+import {band,mix,smooth} from './math.js'
 
 // The exterior rim is part of the packed car. The close-up wheel sits
 // a little lower to keep the dials readable from the driver's eye.
@@ -11,16 +14,39 @@ const align=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.atan(.46)-
 // WebGPU sun, surface, normals and motion vectors all use the same
 // weights. The unused part of the blend belongs to the fixed torso.
 export const armShader=`
-fn driveArm(p:vec4f,w:vec4f,upperL:mat4x4f,foreL:mat4x4f,upperR:mat4x4f,foreR:mat4x4f,hand:mat4x4f)->vec3f{
+fn driveArm(p:vec4f,w:vec4f,upperL:mat4x4f,foreL:mat4x4f,upperR:mat4x4f,foreR:mat4x4f,
+            left:mat4x4f,right:mat4x4f,fingers:mat4x4f)->vec3f{
   let still=1.-dot(w.xyz,vec3f(1.));
-  var v=still*p.xyz+w.z*(hand*p).xyz;
+  var v=still*p.xyz;
   if(w.w<.5){
-    v+=w.x*(upperL*p).xyz+w.y*(foreL*p).xyz;
+    v+=w.x*(upperL*p).xyz+w.y*(foreL*p).xyz+w.z*(left*p).xyz;
   }else{
-    v+=w.x*(upperR*p).xyz+w.y*(foreR*p).xyz;
+    let curl=clamp((255.*w.w-128.)/127.,0.,1.);
+    v+=w.x*(upperR*p).xyz+w.y*(foreR*p).xyz+w.z*mix((right*p).xyz,(fingers*p).xyz,curl);
   }
   return v;
 }`
+
+// Right grip in the authoring pose (tools/driver/pose.mjs). Rotate the
+// knuckles up over the ball, the thumb to the left and the wrist aft.
+const alpha=.282,tilt=Math.atan(.46)
+const radial=new Vector3(Math.cos(alpha),Math.sin(alpha),0).applyAxisAngle(new Vector3(1,0,0),-tilt)
+const across=new Vector3().crossVectors(column,radial)
+const grip=hub.clone().addScaledVector(radial,.188)
+const hold=new Quaternion().setFromEuler(new Euler(tilt,-.37,Math.PI/2-alpha,'YZX'))
+const centreOfBall=grip.clone().addScaledVector(radial,-.011).addScaledVector(column,.007)
+
+// Use the spare seven bits of the side byte for finger extension. Keep
+// thumb and palm on the wrist, with a short blended fold at the knuckles.
+export function fingerWeights(mesh){
+  const weights=mesh.geometry.getAttribute('_arm')
+  const point=new Vector3(),position=mesh.geometry.getAttribute('position')
+  for(let i=0;i<position.count;i++)if(weights.getW(i)>.5){
+    point.fromBufferAttribute(position,i).multiplyScalar(mesh.scale.x).add(mesh.position).sub(grip)
+    const curl=smooth(.012,-.018,point.dot(column))
+    weights.setW(i,(128+127*curl)/255)
+  }
+}
 
 // Two-link inverse kinematics in the packed mesh's coordinates. The
 // elbow is the intersection of spheres about the shoulder and wrist.
@@ -65,13 +91,41 @@ export function gripPose(mesh){
   const rotation=new Quaternion(),scale=new Vector3()
   const [left,right]=mesh.userData.arms.map((points,i)=>
     arm(points.map(p=>local(new Vector3(...p))),2*i-1))
-  return (pose,shaft,angle,inside)=>{
+  const contact=local(centreOfBall)
+  const hinge=local(grip.clone().addScaledVector(radial,.028))
+  const aboutHinge=new Matrix4().makeTranslation(hinge.clone().negate())
+  const aboutGrip=new Matrix4().makeTranslation(contact.clone().negate())
+  const point=new Vector3(),ball=new Vector3(),knuckles=new Matrix4()
+  const away=column.clone().multiplyScalar(.085).addScaledVector(radial,.011).divideScalar(mesh.scale.x)
+  const lift=new Vector3()
+  return (pose,shaft,angle,inside,v)=>{
     shaft.setFromAxisAngle(column,angle)
     rotation.copy(shaft)
     if(inside)rotation.premultiply(align)
     const palm=pose[4]
     palm.compose(inside?driver:start,rotation,scale.setScalar(inside?rimRadius/.188:1)).multiply(centre)
     left(pose[0],pose[1],palm,rotation,angle)
-    right(pose[2],pose[3],palm,rotation,angle)
+    const hand=pose[5],fingers=pose[6]
+    const p=v?.shift??1
+    const reach=band(.078,gate.grip,gate.letGo,.946,p)
+    const draw=band(.028,.135,.884,.995,p)
+    if(draw){
+      // First open the fingers and pull away along the column. Only
+      // once clear of the rim can the wrist roll over the ball.
+      point.copy(contact).applyMatrix4(palm)
+      point.addScaledVector(lift.copy(away).applyQuaternion(rotation),draw)
+      knobPosition(v,ball).sub(mesh.position).divideScalar(mesh.scale.x)
+      const arc=4*reach*(1-reach)/mesh.scale.x
+      point.x=mix(point.x,ball.x,smooth(.04,.96,reach))
+      point.y=mix(point.y,ball.y,reach)+arc*(.059+.05*smooth(0,-1,angle))
+      point.z=mix(point.z,ball.z,reach)+arc*.023
+      rotation.slerp(hold,reach)
+      scale.setScalar(mix(scale.x,1,reach))
+      hand.compose(point,rotation,scale).multiply(aboutGrip)
+    }else hand.copy(palm)
+    right(pose[2],pose[3],hand,rotation,angle*(1-reach))
+    const flex=band(0,.080,.215,.315,p)+band(.69,.81,.943,1,p)
+    knuckles.makeRotationAxis(across,-.89*flex).setPosition(hinge).multiply(aboutHinge)
+    fingers.multiplyMatrices(hand,knuckles)
   }
 }

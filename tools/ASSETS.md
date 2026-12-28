@@ -57,6 +57,15 @@ wheel is 184 mm. `src/grip.js` maps the hands into its frame and solves
 the arm joints as the driver turns. Use the same `coat.glb` for the sun
 pass, the colour pass and the previous frame's motion.
 
+The shift uses the same arm rig. `src/selector.js` solves the dog-leg
+gate and the centre of the knob in body coordinates. `src/grip.js` solves
+the right wrist from this point and packs finger extension into the spare
+bits of the arm side byte. Keep all seven joint matrices in the same order
+in the material and sun pass. `src/shifter.js` replaces the fixed stick in
+the current shell at load time. If the new shell omits the stick, remove
+`removeFixedStick`. Attach the moving lever to the sprung body and call
+`lever.update(state)` in every view, including the exterior.
+
 The painted scuttle rolls down behind the windscreen rubber. Keep that
 return clear of the cut speaker grille and vents in `src/dash-top.js`.
 The brightwork, radio and gauges have separate geometry in `src/fascia.js`
@@ -235,9 +244,49 @@ terrain generator. The
 treeline bake needs both spray atlases, and the tussock bake fills the
 remaining half of the treeline atlas. Check `npm test` after a rebake.
 
-## Audio
+## Engine and transmission
 
-The original radio tracks and engine recording were made with Sound.
-The six playable MP3s are included. `bash tools/audio.sh` remasters
-the local WAV originals from `.cache/raw/` with FFmpeg. Those recording
-sessions are separate from this repository.
+The five radio masters and the engine, linkage and tyre recordings were
+generated with Sound. The game ships five MP3s and one mono FLAC bank.
+The original WAV sessions are private inputs in `.cache/raw/`. With those
+inputs, run `bash tools/audio.sh` for the radio or `python3 tools/flat_four.py`
+for the car. The latter needs NumPy, SciPy and FFmpeg, and writes both
+`public/sound/flat-four.flac` and `src/engine-cuts.json`. Keep them together.
+Ordinary builds and playback use the committed files directly.
+
+The mastering script tracks a strong harmonic through each recording,
+resamples it in crank angle and crossfades whole four-stroke cycles. It
+adds wrap guards for Web Audio's sample-rate conversion. The runtime
+keeps the engine voices turning together. Load, overrun and viewpoint
+control the balance, filtering and level. Pedal travel and lever position
+trigger the short mechanical sounds. The audio clock also supports film
+renders through the existing `Sound.update(state, road, time)` call.
+
+The [Porsche parts catalogue](https://www.porscheknowledge.com/wp-content/uploads/2023/03/911-912-1965-1969.pdf#page=331)
+and [901 series transmission chart](https://www.blueskymotorsports.com/901%20Series%20Porsche%20Transmission.pdf#page=4)
+give the 902/16 tooth counts and 6:29 final drive. The model uses the
+car's rolling radius and a [900 RPM idle](https://www.stoddard.com/technical-articles/356-tune-up-specifications).
+Shift times, the torque curve, anti-stall clutch and chassis response are
+game tuning. The route remains forward-only.
+
+For an intro, call `drive.ignite()` once when the key turns. Keep the same
+sound context across the loading cover and start ticking the drive at that
+point. `Drive` otherwise starts rolling for chapter cuts and the film tools.
+The 240 Hz state holds the selected gear (0 is neutral), `shiftFrom`,
+`shiftTo`, `shiftId` and normalised `shift` (1 at rest). The shared `gate`
+in `src/gearbox.js` times the lever, hand and clutch. Body motion already
+includes the mount response in `bob` and `nod`. The camera uses `surge` in
+metres. Avoid applying those offsets twice.
+
+Run the checks with an isolated Vite server. The mix check needs FFmpeg
+and writes WAVs and telemetry to `.cache/engine/`. The driving check needs
+Chrome with WebGPU. `URL_BASE` overrides the server for either script.
+
+```sh
+npx vite --host 127.0.0.1 --port 4217 --strictPort
+# In a second terminal
+node tools/check-engine.mjs
+WEBKIT=1 OUT=.cache/webkit node tools/check-engine.mjs  # optional Playwright WebKit
+node tools/check-shift.mjs
+TOUCH=1 OUT=.cache/touch-shift node tools/check-shift.mjs
+```

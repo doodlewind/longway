@@ -34,7 +34,7 @@ button span{pointer-events:none}
   text-shadow:0 1px 9px #06050262;color:var(--cream);opacity:0;transition:opacity .82s
 }
 #ui.visible{opacity:1;transition:opacity .25s}
-#ui.visible :is(nav,#track,.glass,#middle){pointer-events:auto}
+#ui.visible :is(nav,#track,.glass,#middle,#gears button){pointer-events:auto}
 header,#controls{position:absolute;left:var(--edge);right:var(--edge);display:flex;justify-content:space-between;align-items:center}
 header{top:var(--top)}
 header h1.signature{font-size:clamp(32px,2.66vw,53px);line-height:1.18;letter-spacing:-.055em;white-space:nowrap}
@@ -53,7 +53,19 @@ nav button svg{width:24px;height:24px}
 #part b{font-weight:650;color:var(--cream)}
 #part i{height:1px;width:27px;background:#fff8dfbd;margin:0 9px 0 8px}
 #place h2{font:400 clamp(27px,2.08vw,42px)/1 var(--book);letter-spacing:-.025em}
-#speed{gap:8px;align-items:baseline}
+#speed{position:relative;gap:8px;align-items:baseline}
+#gears{display:flex;align-items:center;align-self:center;margin-right:6px}
+#gear{
+  width:30px;height:30px;display:grid;place-items:center;
+  font:600 15px/1 var(--type);font-variant-numeric:tabular-nums;
+  color:var(--light);border:1px solid #fff8ec70;border-radius:50%;background:#16191766
+}
+#gears:has(button:not([hidden])){
+  background:#161917a1;border-radius:30px;box-shadow:inset 0 0 0 1px #fff8eb38;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+#gears button{font-size:22px;font-weight:400;border-radius:50%;touch-action:manipulation}
+#gears button:disabled{opacity:.42;cursor:default}
 #speed b{font:400 clamp(38px,3.06vw,63px)/1 var(--book);letter-spacing:-.034em;font-variant-numeric:lining-nums tabular-nums}
 #speed small{font:600 10px/1.5 var(--type);text-transform:uppercase;letter-spacing:.16em}
 #middle{
@@ -195,6 +207,9 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   #track button:hover span{opacity:1}
   #track button:hover:after{transform:scale(1.52)}
 }
+@media(max-width:1500px),(max-aspect-ratio:3/2){
+  #gears:has(button:not([hidden])){position:absolute;bottom:calc(100% + 6px);right:0;margin:0}
+}
 @media(max-width:940px){
   #middle{gap:4px;padding-right:8px}
   #middle button{font-size:13px;gap:7px}
@@ -245,6 +260,13 @@ kbd{padding:2px 8px;border-radius:5px;border:1px solid #fff4;font:12px/16px var(
   .touch #panel{--panel-top:max(10px,env(safe-area-inset-top))}
   .touch:has(#panel:not([hidden])) header{visibility:hidden}
   .touch-help li{margin:9px 0}
+}
+@media(max-width:540px) and (min-height:491px){
+  /* Put both thumb controls on the same row, below the lever. */
+  #controls:has(#higher:not([hidden])) #middle{left:0;transform:none}
+  #controls:has(#higher:not([hidden])) #middle span{display:none}
+  #speed:has(#higher:not([hidden])){position:static}
+  #gears:has(button:not([hidden])){bottom:auto;top:calc(100% + 21px)}
 }
 @media(max-height:490px){
   :root{--top:10px;--edge:calc(18px + max(env(safe-area-inset-left),env(safe-area-inset-right)));--base:max(16px,env(safe-area-inset-bottom))}

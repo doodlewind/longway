@@ -18,7 +18,8 @@ struct Vertex{@builtin(position) clip:vec4f,@location(0) uv:vec2f};
 }
 ${armShader}
 @vertex fn driver(@location(0) p:vec3f,@location(2) w:vec4f,@builtin(instance_index) i:u32)->@builtin(position) vec4f{
-  let arm=driveArm(vec4f(p,1.),w,transforms[i+1],transforms[i+2],transforms[i+3],transforms[i+4],transforms[i+5]);
+  let arm=driveArm(vec4f(p,1.),w,transforms[i+1],transforms[i+2],transforms[i+3],transforms[i+4],
+    transforms[i+5],transforms[i+6],transforms[i+7]);
   return transforms[i]*vec4f(arm,1.);
 }
 @group(1) @binding(0) var leaf:texture_2d<f32>;
@@ -365,8 +366,8 @@ export function sunMaps(renderer,light,quality='film'){
         if(first===used)return
         const {base,index,format,size,arm}=bind(geo)
         const count=used-first
-        // Five joint transforms follow the model matrix. These are not
-        // additional instances. Keep their storage out of the draw count.
+        // Joint transforms follow the model matrix. Keep their storage
+        // out of the instance count.
         if(arm){
           pass.setVertexBuffer(1,arm)
           for(const matrix of geo.userData.armPose)matrix.toArray(data,16*used++)

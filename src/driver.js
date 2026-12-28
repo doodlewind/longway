@@ -2,7 +2,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three/webgpu'
 import {wgslFn,Fn,attribute,uniform,varying,cubeTexture,reflectVector,vec3,vec4,texture,uv,
   positionGeometry,normalGeometry,normalLocal,normalMap,positionView,vec2} from 'three/tsl'
-import {gripPose,armShader,hub} from './grip.js'
+import {gripPose,armShader,hub,fingerWeights} from './grip.js'
 
 const arm=wgslFn(armShader)
 
@@ -100,7 +100,8 @@ export function driver(a,body,original,cube){
   const jacket=a.coat.getObjectByName('Coat')
   const top=a.portrait
   const inside=uniform(0)
-  const pose=Array.from({length:5},()=>new T.Matrix4())
+  const pose=Array.from({length:7},()=>new T.Matrix4())
+  fingerWeights(jacket)
   jacket.geometry.userData.armPose=pose
   const current=pose.map(m=>uniform(m)),previous=pose.map(m=>uniform(m.clone()))
   const look=new T.Group()
@@ -154,9 +155,10 @@ export function driver(a,body,original,cube){
   function savePose(){
     for(let i=0;i<pose.length;i++)previous[i].value.copy(pose[i])
   }
-  return {look,jacket,passenger,savePose,update(v){
+  return {look,jacket,passenger,savePose,reaching:false,update(v){
     const wheel=v.wheel||0
-    turn(pose,shaft.quaternion,wheel,v.cockpit)
+    this.reaching=v.cockpit&&v.shift<1
+    turn(pose,shaft.quaternion,wheel,v.cockpit,v)
     look.visible=!v.cockpit
     inside.value=v.cockpit?1:0
     look.rotation.set(-.039-(v.nod||0)*.49,.029+.159*wheel+.018*Math.sin(v.s*.047),.009-.34*(v.roll||0),'YXZ')

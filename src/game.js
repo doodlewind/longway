@@ -17,6 +17,10 @@ export async function game(canvas,params,loading){
   const view=clamp(Math.floor(+params.get('view')||0),0,lenses.length-1)
   const drive=new Drive(loading.start)
   const v=drive.state
+  // Single entry point for a stationary start. Cuts into the route and
+  // chapter seeks are already moving and must never replay the starter.
+  if(!loading.start&&!params.has('rolling'))drive.ignite()
+  v.shake=typeof prefs.shake==='number'?clamp(prefs.shake):+!matchMedia('(prefers-reduced-motion: reduce)').matches
   const director=new Director(view)
   const cadence=new Cadence()
   v.color=+(prefs.color===1)
@@ -26,7 +30,7 @@ export async function game(canvas,params,loading){
   if(params.has('debug'))ui.debug()
   function save(){
     try{localStorage.setItem('longway.prefs',JSON.stringify({color:v.color,open:v.open,quality:loading?.quality??app.quality,
-      gain:sound.gain,nature:sound.nature,level:sound.level,muted:sound.ctx?!sound.enabled:prefs.muted}))}catch{}
+      gain:sound.gain,nature:sound.nature,level:sound.level,shake:v.shake,muted:sound.ctx?!sound.enabled:prefs.muted}))}catch{}
   }
   window.addEventListener('pagehide',save)
   const dims=dimensions(quality)
@@ -228,6 +232,15 @@ export async function game(canvas,params,loading){
         drive.pilot()
         ui.notice(v.cruise?'Scenic Cruise':'Manual driving','steering')
         redraw();break
+      case 'KeyQ':case 'KeyE':
+        if(app.paused||busy)break
+        if(!drive.shift(key==='KeyQ'?-1:1)&&v.shift===1&&key==='KeyQ'&&v.gear>1)
+          ui.notice('Slow down before downshifting')
+        break
+      case 'Digit0':case 'Digit1':case 'Digit2':case 'Digit3':case 'Digit4':case 'Digit5':
+        if(!app.paused&&!busy&&!drive.select(+key.at(-1))&&v.shift===1)
+          ui.notice('Too fast for that gear')
+        break
       case 'KeyC':camera();break
       case 'KeyM':sound.toggle();break
       case 'KeyN':sound.next();break
@@ -277,6 +290,7 @@ export async function game(canvas,params,loading){
     }
     if(!app.paused&&queue.full(now)){
       unseen+=dt
+      sound.update(v,drive.road)
       return false
     }
     dt+=unseen

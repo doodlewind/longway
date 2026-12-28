@@ -173,7 +173,7 @@ export class Director {
         shot.aim*=Math.min(1,shot.side/side)
       }
       shot.height=Math.min(shot.height,shot.boom?8.3:4.26-r.lamps*1.17)-this.nose*shot.back*.79
-      shot.back+=(forward?1:-1)*clamp((this.rise-18)*.066,-.48,.61)
+      shot.back+=(forward?1:-1)*clamp((this.rise-18)*.066,-.48,.61)+(v.surge||0)*1.4
       shot.tilt-=this.nose*.79
       // At the foot of a climb the lens can dip below the rear valance.
       // Ease into a minimum height, holding the aim point on the car.
@@ -184,7 +184,15 @@ export class Director {
       }
     }else{
       shot.turn=v.steer*-.24
-      if(shot.cockpit)shot.tilt=-.143-v.nod*.26
+      if(shot.cockpit){
+        // Keep the gate visible without pitching the lens down on shifts.
+        const narrow=smooth(1.16,.42,aspect)
+        shot.fov=72
+        shot.tilt=-.26-v.nod*.26
+        shot.side=-.322+.165*narrow
+        shot.turn-=.085*narrow
+        shot.back=.257+.052*narrow+(v.surge||0)
+      }
     }
     // Retain the full car on narrow windows. A modest lens shift keeps
     // small screens usable without dramatic wide-angle distortion.

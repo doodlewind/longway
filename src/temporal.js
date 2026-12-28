@@ -69,7 +69,7 @@ const shader=/* wgsl */`
 struct Axle{ forward:mat4x4f, inverse:mat4x4f }
 struct Lens{ jitter:vec2f, near:f32, far:f32, cut:f32, shutter:f32, frame:f32, strength:f32,
              turn:f32, focus:f32, aperture:f32, density:f32, wheels:array<Axle,4>, shadowToLast:mat4x4f,
-             rear:mat3x3f, wing:mat3x3f, stillWeight:f32 }
+             rear:mat3x3f, wing:mat3x3f, stillWeight:f32, reaching:f32 }
 @group(0) @binding(0) var image:texture_2d<f32>;
 @group(0) @binding(1) var flow:texture_2d<f32>;
 @group(0) @binding(2) var depth:texture_depth_2d;
@@ -239,7 +239,10 @@ var<workgroup> colourTile:array<vec3f,100>;
     let offset=(vec2f(mid)+.5-samplePos)*dims/res;
     let footprint=exp2(-5.21*dot(offset,offset));
     let weight=1.-mix(.006,.193+upscale*.242,footprint);
-    let depthWeight=mix(reject,1.,stable*.969);
+    // A stationary dash still moves in and out of view behind the glove.
+    // Drop the old foreground where the reach reveals a deeper surface.
+    let uncovered=lens.reaching>.5&&path.z< -8.&&zOld<0.&&oldDepth+zOld>.07;
+    let depthWeight=select(mix(reject,1.,stable*.969),0.,uncovered);
     let temporal=mix(.876,.726,smoothstep(.25,19.,speed))*mix(.42,1.,agree)*(1.-.39*travel);
     let confidence=mix(temporal,weight,refine)*depthWeight*select(exposureWeight(path.w,dest,res),1.,edge);
     let detail=clamp(current+(current-mean)*.292*travel,lo,high);
@@ -546,6 +549,7 @@ export function temporal(renderer,width,height,auto,motionData,mist){
     values[10]=(focus?.spread||0)*width
     values[11]=Math.max(.63,w/width)
     values[180]=still?1/index:0
+    values[181]=+auto.occupant.reaching
     transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     local.multiplyMatrices(transform,auto.car.matrixWorld)
     if(reset)lastCar.copy(local)
