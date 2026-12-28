@@ -15,7 +15,7 @@ import {targa} from '../src/intro/targa.js'
 import {landscape} from '../src/intro/valley.js'
 import {stride,surface} from '../src/intro/mesh.js'
 import {focus,project,pixels,road,shot} from '../src/intro/bend.js'
-import {advanceTitle,chapter,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
+import {advanceTitle,chapter,projectTitle,projectionLimit,caption,captions,contacts,eras,fps,glass,layer,length,liveFrame,modern,nextExposure,playhead,pullback,snap,wantsIntro} from '../src/intro/timeline.js'
 
 const near=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`)
 const aspects=[.42,390/844,9/16,1,4/3,16/9,21/9]
@@ -98,6 +98,30 @@ test('A stalled display cannot consume an era or let the worker cut ahead of its
   assert.equal(advanceTitle(109,21,100,false,false),109)
   assert.equal(advanceTitle(modern-.33,4,100,true,false),modern-.33)
   assert.equal(projectionLimit(40.9,0,false),41)
+})
+
+test('A late caption message never unwinds the vector drawing or cuts the wireframe early',()=>{
+  const at=(t,motion,ms)=>({t,motion,at:ms,limit:projectionLimit(t,100,true)})
+  const a=projectTitle(at(2,2,0),1100)
+  const b=projectTitle(at(advanceTitle(2,1.11,100,true,true),3.11,1110),1120,a)
+  assert.ok(Math.abs(b.t-3.12)<1e-6)
+  const edge=projectTitle(at(47.2,48,2000),4100,b)
+  assert.equal(chapter(edge.t),2)
+  const next=projectTitle(at(48,50.11,4110),4130,edge)
+  assert.ok(Math.abs(next.t-48.02)<1e-6)
+  assert.equal(chapter(next.t),3)
+  assert.ok(next.motion>edge.motion)
+})
+
+test('Roadside motion continues at a download ceiling without skipping the shot on release',()=>{
+  const held={t:41,motion:42,at:1000,limit:41}
+  const a=projectTitle(held,16000)
+  assert.equal(a.t,41)
+  assert.equal(a.motion,57)
+  const b=projectTitle({...held,motion:57,at:16000,limit:47.999},16040,a)
+  assert.ok(Math.abs(b.t-41.04)<1e-6)
+  const fresh=projectTitle({...held,t:32,motion:32,at:16000},16040,null)
+  assert.ok(Math.abs(fresh.t-32.04)<1e-6)
 })
 
 test('First visits, saved views, motion preferences and explicit replay have separate routes',()=>{

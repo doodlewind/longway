@@ -1,11 +1,12 @@
 import {projector} from './projector.js'
+import {projectTitle} from './timeline.js'
 
 // This module runs in the animation worker, or on the UI thread on a
 // browser without transferable canvases. Use the document's time origin
 // to keep moving while the main thread is assembling terrain batches.
 export function animator({plot,solid},notify){
   let display=projector(plot,solid)
-  let clock,previous=0,frame,version=null,tail,width,height,stopped=false
+  let clock,exposure,previous=0,frame,version=null,tail,width,height,stopped=false
   const elapsed=()=>performance.timeOrigin+performance.now()
   async function paint(msg,t,motion,hold){
     if(stopped)return
@@ -52,17 +53,20 @@ export function animator({plot,solid},notify){
     frame=requestAnimationFrame(tick)
     const now=elapsed()
     if(clock.hold||tail||now-previous<1000/clock.rate-1)return
-    const d=Math.max(0,(now-clock.at)*.001)
-    const t=Math.min(clock.limit,clock.t+d)
+    exposure=projectTitle(clock,now,exposure)
     previous=now-(now-previous>80?0:Math.max(0,now-previous-1000/clock.rate))
-    render(clock,t,clock.motion+d,false)
+    render(clock,exposure.t,exposure.motion,false)
   }
   return {
     sync(msg){
       if(stopped)return
       clock=msg
       if(!frame)tick()
-      if(msg.hold&&!msg.hidden)return render(msg,msg.t,msg.motion,true)
+      if(msg.hold&&!msg.hidden){
+        // Explicit inspection can seek back within a style.
+        exposure=null
+        return render(msg,msg.t,msg.motion,true)
+      }
     },
     stop(){
       stopped=true

@@ -68,6 +68,19 @@ export function projectionLimit(t,progress,warm){
   const next=eras[chapter(t)+1]?.at??modern
   return Math.min(next-.001,playhead(modern,progress,warm))
 }
+// The worker keeps drawing through long main-thread tasks. On the next
+// message the caption clock may have advanced only maxStep. Keep the
+// drawing already on screen and spend new motion on the same style.
+// At a download ceiling discard the excess instead of banking it for a
+// jump when the next bytes arrive. Only the document can change styles.
+export function projectTitle(clock,now,previous){
+  const dt=Math.max(0,(now-clock.at)*.001)
+  const motion=Math.max(previous?.motion??0,clock.motion+dt)
+  let t=clock.t+dt
+  if(previous&&chapter(previous.t)===chapter(clock.t))
+    t=Math.max(t,previous.t+(motion-previous.motion))
+  return {t:Math.min(t,clock.limit),motion}
+}
 export function advanceTitle(t,dt,progress,warm,prepared){
   const ceiling=prepared?modern:modern-.33
   return Math.min(ceiling,playhead(t+limit(dt,0,maxStep),progress,warm))

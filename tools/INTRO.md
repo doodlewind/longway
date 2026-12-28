@@ -34,9 +34,10 @@ chase lens for the historic road and the live shot.
 The game prepares its normal renderer and route in parallel. The loading
 meter unlocks Skip after the selected first view has actually rendered.
 Slow loading can hold the edit while roadside objects keep moving. Only
-the document clock can cut to the next era. If the browser stalls, the
-worker stays in the current style and the next caption still gets its
-full time. Time spent on a hidden tab does not count. The illustrated
+the document clock can cut to the next era. If world assembly stalls
+that clock, the worker advances the current drawing independently. A
+late clock update cannot unwind the drawing or shorten the next caption.
+Time spent on a hidden tab does not count. The illustrated
 route notes remain available with `?intro=0`, a direct view or location, or reduced motion.
 
 ## Camera and cockpit
