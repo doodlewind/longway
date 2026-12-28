@@ -99,9 +99,11 @@ function createView(world,width,height){
     profile.work=world.light.work=plan.work
     world.light.detail=plan.detail
     world.update(v,v.time,still&&sunSample(still.index),preflight?'preflight':refresh?'start':null)
-    // A shorter exposure preserves the returning hand against the
-    // mountains at the two cars' combined speed.
+    // A short exposure catches the passing driver's hand or the
+    // orange lining of the first upstroke. Ease back to the 180°
+    // shutter as the lens returns to the road.
     if(v.visits?.other?.wave)shutter*=1-.67*v.visits.other.wave
+    if(shot.follow)shutter*=1-.69*shot.follow
     shadowTravel(world.sun.travel,world.auto.car.quaternion,v.speed,shutter)
     camera.far=shot.enclosed?2.85:41000
     frameCar(camera,v,shot)

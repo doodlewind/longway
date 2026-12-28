@@ -234,7 +234,10 @@ export class Director {
     if(rack){
       const bird=v.visits.kea
       shot.rack=rack
-      if(bird.leaving!==null)shot.lift=smooth(0,.36,bird.age-bird.leaving)
+      if(bird.offset){
+        shot.bird=bird.offset
+        shot.follow=smooth(0,.27,rack)*smooth(1.1,.09,bird.age-bird.leaving)
+      }
     }
     if(v.visits?.flock&&!rack){
       const d=v.visits.flock.station-v.s

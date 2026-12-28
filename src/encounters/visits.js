@@ -139,14 +139,24 @@ export class Visits {
       bird.age+=dt
       if(!still&&bird.leaving===null)bird.leaving=bird.age
       const flight=bird.leaving===null?0:bird.age-bird.leaving
+      // Follow the initial push off the rail, then let the kea fly
+      // forward and left across the windscreen. The lens follows the
+      // same point as the feet, without reacting to each wingbeat.
+      if(flight>0){
+        const offset=bird.offset??={x:0,y:0,z:0}
+        offset.x=-3.41*flight**1.74
+        offset.y=1.71*flight*smooth(0,.26,flight)
+        offset.z=-1.5*flight*flight
+      }
       // Visible or off camera, the buckle and its sound follow the
       // same two bites. Drawing a paused frame must never issue a cue.
-      const t=(bird.leaving??bird.age)-arrival
+      const approach=bird.leaving??bird.age
+      const t=approach-arrival
       if(t>=pulls[0]){
         const cycle=Math.floor(t/pullCycle),k=t-cycle*pullCycle
         bird.tug=cycle*2+Number(k>=pulls[1])-Number(k<pulls[0])
       }
-      this.look=smooth(0,2.16,bird.age)*smooth(.865,0,flight)
+      this.look=smooth(0,2.16,approach)*smooth(1.25,0,flight)
       if(flight>departure)this.kea=null
     }
     const d=this.sites.crossing-v.s

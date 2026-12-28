@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Drive,STEP} from '../src/drive.js'
 import {Director} from '../src/director.js'
+import {frameCar} from '../src/lens.js'
+import {stance} from '../src/stance.js'
 import {frame,LENGTH,LANE} from '../src/route.js'
 import {Visits,sites,touchdown,arrival,departure} from '../src/encounters/visits.js'
 import {create as kea} from '../src/encounters/kea.js'
@@ -10,7 +12,7 @@ import {create as flock} from '../src/encounters/flock.js'
 import {openTarga} from '../src/encounters/traveller.js'
 import {foley} from '../src/encounters/foley.js'
 import {strap,ties} from '../src/luggage.js'
-import {Group,BufferGeometry,Float32BufferAttribute,Mesh,Vector3} from 'three/webgpu'
+import {Group,BufferGeometry,Float32BufferAttribute,Mesh,PerspectiveCamera,Vector3} from 'three/webgpu'
 import {vec3} from 'three/tsl'
 
 function setup(s=6340,enabled=true,ready){
@@ -129,8 +131,40 @@ test('An open-roof stop gets a visitor at 20 s. A blip alone sends it away, and 
   }
 })
 
+test('Cinema stays on the first wingbeat, then eases back to Chase on a wide or tall display',()=>{
+  const body=new Group()
+  const bird=kea({auto:{bags:new Group()},light:{indirect:()=>vec3(1),dir:vec3(0,1,0)}})
+  body.add(bird.group)
+  for(const aspect of [16/9,390/844]){
+    const {v,tick,visits}=park(setup())
+    const cinema=new Director(),camera=new PerspectiveCamera(45,aspect,.05,41000)
+    tick(touchdown+5.3,braking)
+    const previous=camera.quaternion.clone()
+    for(let i=0;i<=33;i++){
+      const {shot}=cinema.frame(v,1/24,aspect)
+      frameCar(camera,v,shot)
+      if(i){
+        const degrees=previous.angleTo(camera.quaternion)*180/Math.PI
+        assert.ok(degrees<3,'camera turned '+degrees+' degrees in one exposure')
+      }
+      previous.copy(camera.quaternion)
+      if(i<=8){
+        const r=frame(v.s),plane=stance(r,v.offset,v.steer)
+        body.position.set(r.x+v.offset,plane.base,(v.origin||0)-v.s)
+        body.rotation.set(plane.pitch,plane.yaw,plane.bank,'YXZ')
+        bird.pose(visits.kea)
+        const breast=bird.group.localToWorld(new Vector3(0,.143,0)).project(camera)
+        assert.ok(Math.abs(breast.x)<.25&&Math.abs(breast.y)<.25)
+      }
+      tick(1/24,{throttle:1})
+    }
+    assert.equal(visits.look,0)
+    assert.equal(cinema.frame(v,0,aspect).shot.rack,undefined)
+  }
+})
+
 test('Rolling away, closing the roof, switching off or seeking interrupts the arrival',()=>{
-  for(const action of ['move','close','toggle','seek']){
+  for(const action of ['move','blip','close','toggle','seek']){
     const {visits,v,drive,tick}=park(setup())
     tick(19,braking)
     assert.equal(visits.kea.leaving,null)
@@ -138,7 +172,11 @@ test('Rolling away, closing the roof, switching off or seeking interrupts the ar
     if(action==='close')v.open=false
     if(action==='toggle')visits.toggle(v.s)
     if(action==='seek')drive.seek(1815)
-    tick(departure+.2)
+    // When the bird leaves early the lens should start backing off.
+    const look=visits.look
+    tick(.27,action==='blip'?{throttle:.4,brake:1}:{})
+    assert.ok(visits.look<=look)
+    tick(departure)
     assert.equal(visits.kea,null)
     assert.equal(visits.look,0)
   }

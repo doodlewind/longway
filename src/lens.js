@@ -5,6 +5,7 @@ import {optics} from './optics.js'
 const axis=new T.Vector3(0,1,0)
 const focus=new T.Vector3(),relative=new T.Quaternion()
 const perch=new T.Vector3(),grade=new T.Euler()
+const arm=new T.Vector3()
 export function frameCar(camera,state,shot={}){
   const {s,offset=0}=state,r=frame(s)
   camera.near=state.cockpit?.026:.059
@@ -51,8 +52,26 @@ export function frameCar(camera,state,shot={}){
       perch.y+=plane.base-r.h
       return perch
     }
-    camera.position.lerp(tip(-.793,1.862,1.777),shot.rack)
-    focus.lerp(tip(.317,1.564+.46*(shot.lift||0),.694),shot.rack)
+    // Interpolating the two eye positions directly swings the lens
+    // fastest beside the rack. Turn the arm and extend it separately.
+    const w=1-shot.rack
+    arm.copy(tip(-.793,1.862,1.777))
+    const target=tip(.317,1.564,.694)
+    arm.sub(target)
+    const near=arm.length(),far=camera.position.sub(focus).length()
+    arm.normalize().lerp(camera.position.normalize(),w)
+    arm.setLength(near+(far-near)*w/(1+.22*shot.rack))
+    focus.lerp(target,shot.rack)
+    camera.position.copy(focus).add(arm)
+    if(shot.follow){
+      perch.copy(shot.bird).applyEuler(grade)
+      camera.position.addScaledVector(perch,.86*shot.follow)
+      focus.addScaledVector(perch,shot.follow)
+      focus.y+=.16*shot.bird.y*shot.follow
+    }
+    // Leave clearance when parked right beside a cutting.
+    const over=-3.89-offset-camera.position.x
+    if(over>0)camera.position.x+=over*over/(over+.61)
     const close=Math.max(19.5,Math.atan(Math.tan(10*Math.PI/180)/camera.aspect)*360/Math.PI)
     camera.fov+=(close-camera.fov)*shot.rack
     shot.depth=optics({fov:camera.fov,focus:camera.position.distanceTo(focus),aperture:5.6/shot.rack},camera.aspect)

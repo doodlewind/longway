@@ -156,7 +156,6 @@ export function create({auto,light}){
     const a=min(age,event.leaving??age)
     const t=max(0,a-arrival),k=mod(t,pullCycle)
     const inAir=clamp(1-a/arrival)
-    const launch=smooth(0,.26,flight)
     const reach=band(.94,pulls[0],1.82,2.14,k)+band(2.37,pulls[1],3.32,3.66,k)
     const contact=reach*smooth(.14,0,flight)
     const tug=(.68*band(pulls[0],1.61,1.76,1.82,k)+band(pulls[1],3,3.25,3.32,k))*smooth(.075,0,flight)
@@ -167,10 +166,11 @@ export function create({auto,light}){
     const spread=max(smooth(0,.28,inAir),smooth(.044,.245,flight))
     const flutter=sin(wingbeat)*spread
     root.position.copy(perch)
-    root.position.x+=inAir**1.42*3.3-4.74*flight**1.72
-    root.position.y+=inAir**1.26*1.76+flight*1.71*launch+flutter*.018
-    root.position.z+=inAir**1.5*2.53-.78*flight**2
-    root.rotation.y=-.64*smooth(0,.38,inAir)-.22*smooth(.08,.55,flight)
+    root.position.x+=inAir**1.42*3.3
+    root.position.y+=inAir**1.26*1.76+flutter*.018
+    root.position.z+=inAir**1.5*2.53
+    if(event.offset)root.position.add(event.offset)
+    root.rotation.y=-.64*smooth(0,.38,inAir)-.45*smooth(.02,.46,flight)
     for(const f of feet)f.rotation.z=spread*.971
     breast.position.set(.021-.007*contact,.129+bob-crouch-.014*contact+.009*tug,.034+.012*tug)
     breast.rotation.set(-.082*land,-.23-.17*contact,.15*contact+.37*spread+.22*land)
