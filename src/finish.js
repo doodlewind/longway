@@ -276,6 +276,13 @@ function droplets(){
   return map
 }
 
+// On narrow curved trim the reflected ray can sweep a large part of
+// the probe in a pixel. Filter that footprint even on polished metal.
+const metalMip=wgslFn(`
+fn metalMip(ray:vec3f,edge:f32)->f32{
+  let cone=max(length(dpdx(ray)),length(dpdy(ray)));
+  return clamp(log2(max(1.,cone*edge*.24)),0.,3.4);
+}`)
 export function finishes(a,cube,light,bodyMatrix){
   const inside=uniform(0),ivory=uniform(new T.Color(swatches[0].rgb)),braking=uniform(0),beam=uniform(0)
   const mat={}
@@ -296,6 +303,8 @@ export function finishes(a,cube,light,bodyMatrix){
     return cubeTexture(cube,ray,rough).rgb
   }
   const sky=reflection(.38)
+  const faceWidth=uniform(512).onRenderUpdate(()=>cube.renderTarget.width)
+  const polish=metalMip(reflectVector,faceWidth)
   const shell=new T.MeshPhysicalNodeMaterial({roughness:.305,metalness:.018,side:T.DoubleSide,clearcoat:.98,clearcoatRoughness:.086})
   const dirt=low.smoothstep(.18,.535).oneMinus().mul(fleck.g.mul(.59).add(grain.r.mul(.15))).mul(.49)
   const varnish=reflectVector.add(vec3(grain.xy.sub(.5),0).mul(.017)).normalize()
@@ -318,7 +327,8 @@ export function finishes(a,cube,light,bodyMatrix){
     if(env>0){
       // A rough metal sees a cone, not the nearest texel. Use its GGX
       // width to choose a footprint on the mipmapped reflection probe.
-      const ref=reflection(Math.log2(1+148*r*r))
+      const mip=Math.log2(1+148*r*r)
+      const ref=reflection(name==='chrome'?polish.max(mip):mip)
       f.emissiveNode=ref.mul(env).mul(occlusion)
     }
     if(detail){
@@ -329,7 +339,7 @@ export function finishes(a,cube,light,bodyMatrix){
     return f
   }
   mat.rail=new T.MeshStandardNodeMaterial({metalness:.95,roughness:.124,color:0x80786e})
-  mat.rail.emissiveNode=sky.mul(.62)
+  mat.rail.emissiveNode=reflection(polish.max(.38)).mul(.62)
   const brass=mat.brass=new T.MeshStandardNodeMaterial({metalness:.83,roughness:.317,color:0xd3984e})
   brass.emissiveNode=reflection(2.1).mul(vec3(.522,.321,.117))
   // Grain runs down each oiled slat. Use the rack's coordinates so

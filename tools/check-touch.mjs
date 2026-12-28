@@ -75,7 +75,8 @@ try{
       await page.mouse.move(262,410)
     }else{
       const cdp=await page.context().newCDPSession(page)
-      const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y}]:[]})
+      const touch=(type,x,y,look)=>cdp.send('Input.dispatchTouchEvent',{type,
+        touchPoints:x?[{id:1,x,y},...look?[{id:2,x:look,y:220}]:[]]:[]})
       await touch('touchStart',190,540)
       await touch('touchMove',262,410)
       await page.waitForFunction(()=>endlessRoad.drive.state.steering>.2&&endlessRoad.drive.state.throttle>.25)
@@ -84,6 +85,11 @@ try{
       await shot('steer')
       await touch('touchMove',100,666)
       await page.waitForFunction(()=>endlessRoad.drive.state.steering<-.2&&endlessRoad.drive.state.brake>.25)
+      await touch('touchStart',100,666,138)
+      await touch('touchMove',100,666,277)
+      await page.waitForFunction(()=>endlessRoad.director.look.yaw>1&&
+        endlessRoad.drive.state.steering<-.2&&endlessRoad.drive.state.brake>.25)
+      await shot('two-fingers')
       await touch('touchEnd')
     }
     if(WEBKIT){
@@ -93,12 +99,14 @@ try{
       await page.mouse.up()
     }
     await page.waitForFunction(()=>!endlessRoad.drive.inputsHeld&&endlessRoad.drive.state.cruise)
+    await page.waitForFunction(()=>endlessRoad.director.look.yaw===0)
     await page.locator('#touch-hint').waitFor({state:'hidden'})
     await page.waitForFunction(()=>!document.querySelector('#ui').classList.contains('visible'))
     await wake()
     await tap('#guide')
     assert.equal(await page.locator('#panel h2').innerText(),'Touch controls')
     assert.ok(await page.locator('.touch-help').isVisible())
+    assert.match(await page.locator('.touch-help').innerText(),/upper half/)
     await shot('help')
     await tap('#close')
     await tap('#pilot')

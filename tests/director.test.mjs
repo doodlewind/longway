@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Director} from '../src/director.js'
+import {Director,lenses} from '../src/director.js'
 import {initial,Drive} from '../src/drive.js'
 import {crossings,tunnels,cataracts,LENGTH,route,section,frame} from '../src/route.js'
 import {frameCar} from '../src/lens.js'
@@ -75,20 +75,20 @@ test('A full take fits the car and clears the road surface',()=>{
 })
 
 test('Camera stepping visits each usable framing once and follows the current manual view',()=>{
-  for(let mode=0;mode<6;mode++){
+  for(let mode=0;mode<lenses.length;mode++){
     const v=initial(28950),dir=new Director(mode)
     assert.equal(dir.active(v),mode)
-    assert.equal(dir.next(v),(mode+1)%6)
+    assert.equal(dir.next(v),(mode+1)%lenses.length)
     v.cruise=false
     const active=mode===0||mode===5?1:mode
     assert.equal(dir.active(v),active)
     assert.equal(dir.mode,mode)
     const visited=[]
-    for(let j=0;j<4;j++){
+    for(let j=0;j<5;j++){
       dir.set(dir.next(v))
       visited.push(dir.active(v))
     }
-    assert.deepEqual(visited.toSorted(),[1,2,3,4])
+    assert.deepEqual(visited.toSorted(),[1,2,3,4,6])
     assert.equal(dir.active(v),active)
   }
 })
@@ -121,7 +121,7 @@ test('Moving parallel to the car keeps tyres, bumper ends and both cases in shot
   let count=0
   for(const aspect of [16/9,1.52,4/3,1,.5625,.49]){
     cam.aspect=aspect
-    for(const offset of [-1.63,0,2.4]){
+    for(const offset of [-2.4,-1.63,0,1.63,2.4]){
       const dir=new Director()
       for(const [from,to] of [[1026,1170],[3300,3470],[6480,6730],[19430,19620],[26400,26610]]){
         for(let s=from;s<to;s+=6){

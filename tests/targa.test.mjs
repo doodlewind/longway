@@ -337,3 +337,58 @@ test('The removable panel is separate from the hoop, glass and luggage mounts',(
   assert.ok(roof.max.y<1.34&&roof.min.y>1.20)
   assert.ok(node('shell_windows').getParentNode()===node('shell'))
 })
+
+test('The open Targa carrier rests on paint, clears the engine grille and leaves the horizon visible in the mirror',async()=>{
+  const {deckCarrier,deckFeet}=await import('../src/deck.js')
+  const {MeshStandardMaterial,PerspectiveCamera}=await import('three')
+  const rail=new MeshStandardMaterial(),brass=new MeshStandardMaterial()
+  const deck=deckCarrier({rail,brass})
+  deck.updateMatrixWorld()
+  const paint=probe('shell_ivory'),toRack=deck.matrixWorld.clone().invert()
+  assert.equal(deckFeet.length,4)
+  for(const {centre,normal} of deckFeet){
+    const n=new Vector3(...normal).normalize()
+    const start=new Vector3(...centre).addScaledVector(n,.03)
+    assert.ok(Math.abs(paint(start,n.negate())-.03)<.0006)
+  }
+  const grille=new Box3()
+  for(const {p} of vertices('shell_grilleSilver'))if(p.z>1.44)grille.expandByPoint(p.applyMatrix4(toRack))
+  assert.ok(grille.max.y<-.04)
+  const mirror=new PerspectiveCamera(rear.fov,rear.w/rear.h,rear.near,50)
+  mirror.position.fromArray(rear.eye)
+  mirror.lookAt(...rear.aim)
+  mirror.updateMatrixWorld()
+  const point=new Vector3(),profile=new Box3(),straps=new Set(),materials=new Set()
+  const supports=new Set()
+  let top=-Infinity,triangles=0
+  deck.traverse(o=>{
+    if(!o.isMesh)return
+    materials.add(o.material)
+    const p=o.geometry.attributes.position
+    triangles+=(o.geometry.index?.count??p.count)/3
+    for(let i=0;i<p.count;i++){
+      point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
+      top=Math.max(top,point.clone().project(mirror).y)
+      point.applyMatrix4(toRack)
+      profile.expandByPoint(point)
+      // Each leg must enter the straight side of the perimeter rail
+      // before its rounded return, including the two rearward feet.
+      const x=Math.abs(point.x),z=Math.abs(point.z-.014)
+      if(o.material===rail&&point.y<-.011&&point.y>-.024&&Math.abs(x-.464)<.011&&z>.14&&z<.19){
+        supports.add(Math.sign(point.x)+'/'+Math.sign(point.z))
+      }
+      if(Math.abs(point.x)<.45)assert.ok(point.y>grille.max.y+.019)
+      if(o.material.name==='Saddle leather'&&point.y>.144){
+        if(Math.abs(point.x)<.2)straps.add('cross')
+        if(Math.abs(point.z)>.1)straps.add(Math.sign(point.x))
+      }
+    }
+  })
+  assert.equal(supports.size,4,'disconnected rack foot')
+  assert.ok(top<-.055,'case obstructs rearward view')
+  assert.deepEqual(straps,new Set([-1,1,'cross']))
+  assert.ok(profile.max.y>.145&&profile.max.y<.17)
+  assert.ok(profile.max.x<.54&&profile.min.x>-.54)
+  assert.ok(materials.has(rail)&&materials.has(brass))
+  assert.ok(materials.size<=7&&triangles<50000)
+})

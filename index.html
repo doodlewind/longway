@@ -18,7 +18,7 @@
 <script>if(/[?&](film|lab)\b/.test(location.search))document.documentElement.className='lab'</script>
 </head>
 <body>
-<canvas id="road" aria-label="Endless Road, a drive in the Southern Alps. Drag left or right to steer, up to accelerate and down to brake."></canvas>
+<canvas id="road" aria-label="Endless Road, a drive in the Southern Alps. Drag to look around. Use the arrow keys or Shift and drag to drive. On touchscreens, drag in the upper half to look and in the lower half to drive."></canvas>
 <section id="loader" aria-label="Preparing the drive">
   <div id="landscape" aria-hidden="true">
     <img id="cover" src="/cover.webp" fetchpriority="high" alt="">
@@ -42,9 +42,9 @@
     <span>High</span>
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
     <select aria-label="Picture quality">
-      <option value="high">High quality</option>
-      <option value="medium">Medium quality</option>
-      <option value="low">Low quality</option>
+      <option value="high">High · Finer detail</option>
+      <option value="medium">Medium · Balanced</option>
+      <option value="low">Low · Save power</option>
     </select>
   </label>
 

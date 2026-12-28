@@ -24,13 +24,13 @@ fn throwLight(p:vec3f,axle:vec3f,axes:vec2f,grade:vec2f,lamps:f32,street:f32,bay
   let x=off.x*axes.x-off.z*axes.y;
   let z=-off.x*axes.y-off.z*axes.x;
   // Two dipped beams from the centres of the glass, in car space.
-  // Lift the verge side of the cutoff for left hand traffic.
+  // Lift the cutoff on the right shoulder and dip it on the left.
   let travel=z*grade.x+off.y*grade.y-1.805;
   let y=(off.y*grade.x-z*grade.y-.665)/max(.115,travel);
-  let aim=(x+vec2f(.613,-.613))/max(.115,travel)+vec2f(.031,.007);
+  let aim=(x+vec2f(.613,-.613))/max(.115,travel)-vec2f(.007,.031);
   let cone=exp(-4.242*aim*aim-vec2f(14.58*(y+.113)*(y+.113)));
   let hot=exp(-28.44*aim*aim-vec2f(116.*(y+.063)*(y+.063)));
-  let tilt=clamp(-.24*aim,vec2f(.0),vec2f(.069));
+  let tilt=clamp(.24*aim,vec2f(.0),vec2f(.069));
   let cutoff=1.-smoothstep(vec2f(-.037),vec2f(.019),vec2f(y)-tilt);
   let spill=dot(.64*cone+.59*hot,.042+.958*cutoff);
   let v=lamps*spill*smoothstep(.21,.941,travel)*10.51/(3.35+travel*travel*.878);

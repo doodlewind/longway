@@ -12,7 +12,7 @@ export function initial(s=0) {
   const road=frame(s)
   const speed=CRUISE/cos(road.yaw)
   return {s,travel:s,time:s/CRUISE,speed,rpm:Math.round(speed*148),
-    offset:-LANE,steer:0,steering:0,wheel:0,brake:0,throttle:0,
+    offset:LANE,steer:0,steering:0,wheel:0,brake:0,throttle:0,
     roll:0,bob:0,nod:0,accel:0,cruise:true,assistance:true,handsFree:IDLE_RETURN,
     open:false,color:0,cockpit:false}
 }
@@ -92,7 +92,7 @@ export class Drive {
 
     // Low-speed bicycle response. Blend to a bounded lateral velocity above
     // walking pace. The verge gently pushes back before a tyre leaves the road.
-    const lane=-LANE+.059*sin(v.s*.0137)+.046*cos(v.s*.0263)
+    const lane=LANE+.059*sin(v.s*.0137)+.046*cos(v.s*.0263)
     const rate=v.cruise?clamp((lane-v.offset)*1.14,-1.53,1.53)*mix(.55,1,trust):v.steering*steeringLock
     // At crawling speed it can take several metres of forward travel
     // to straighten up. Reserve the transverse distance of that arc,

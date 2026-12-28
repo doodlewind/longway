@@ -94,6 +94,8 @@ try{
     }
     // Start a fresh exposure, then interrupt it after its first sample.
     await press('c')
+    await expectView(6,'Drone')
+    await press('c')
     await expectView(1,'Chase')
     await press('c')
     await expectView(2,'Driver')

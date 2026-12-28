@@ -42,7 +42,7 @@ export function frameCar(camera,state,shot={}){
   camera.position.z+=(state.origin||0)-s
   // Close-up lenses can centre on a particular axle or trim piece.
   if(shot.target)focus.fromArray(shot.target)
-  else focus.set(aim,height-tilt*back,0)
+  else focus.set(aim,shot.focusY??height-tilt*back,0)
   focus.applyAxisAngle(axis,r.yaw)
   focus.x+=r.x+offset
   focus.y+=r.h

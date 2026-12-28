@@ -2,6 +2,7 @@ import {wheelAngle,wheelbase} from './steering.js'
 import {stance,hub,tread,uprightHeight} from './stance.js'
 import {claret,honey,ties,strap,edging} from './luggage.js'
 import {beltHoles,buckleHeight,belting} from './belt.js'
+import {deckCarrier} from './deck.js'
 import {cameraPosition,cubeTexture,materialColor,mix,normalWorld,positionWorld,reflectVector,texture,vec3} from 'three/tsl'
 import {driver} from './driver.js'
 import {cabin} from './cabin.js'
@@ -105,8 +106,7 @@ export function sweep(group,material,points,r=.008,n=12,loop=false){
 function luggage(body,a,{rail:trim,brass,oak},cube){
   const rack=new T.Group(), bags=new T.Group()
   body.add(rack,bags)
-  // Four gutter clamps on the permanent windscreen surround and steel hoop
-  // leave the vinyl panel clear even when the car is open.
+  // Four gutter clamps on the windscreen surround and steel hoop.
   const leather=metal(0x703318,.01,.538), thread=metal(0xb1885e,.06,.68),welt=metal(0x422014,.01,.612)
   const rubber=metal(0x151516,.01,.84)
   leather.normalMap=a.hide
@@ -268,7 +268,7 @@ function luggage(body,a,{rail:trim,brass,oak},cube){
   }
   consolidate(rack)
   consolidate(bags)
-  return bags
+  return {rack,bags}
 }
 export function automobile(scene,a,cube,light) {
   const car=new T.Group(),body=new T.Group()
@@ -311,11 +311,14 @@ export function automobile(scene,a,cube,light) {
     if(z<0)mesh.rotation.y=PI
   }
   const panel=original.getObjectByName('panel')
-  const bags=luggage(body,a,mat,cube)
+  const {rack,bags}=luggage(body,a,mat,cube)
+  const deck=deckCarrier(mat,a.hide)
+  deck.visible=false
+  body.add(deck)
   const dash=cabin(a,body,original,cube,finish,bags,light.sampleBias)
   const occupant=driver(a,body,original,cube)
   const contact=new T.Vector3()
-  return {car,body,dash,occupant,paintColor:ivory,wheels,bags,panel,update(state,r){
+  return {car,body,dash,occupant,paintColor:ivory,wheels,bags,rack,deck,panel,update(state,r){
     const {s,offset=0,steer=0,roll=0,bob=0,nod=0}=state
     const plane=stance(r,offset,steer)
     car.position.set(r.x+offset,plane.base,(state.origin||0)-s)
@@ -326,7 +329,8 @@ export function automobile(scene,a,cube,light) {
     light.axes.value.set(Math.cos(car.rotation.y),Math.sin(car.rotation.y))
     light.grade.value.set(Math.cos(plane.pitch+nod),Math.sin(plane.pitch+nod))
     ivory.value.set(swatches[state.color||0].rgb)
-    panel.visible=!state.open
+    panel.visible=rack.visible=bags.visible=!state.open
+    deck.visible=!!state.open
     dash.update(state)
     occupant.update(state)
     braking.value=state.brake||0

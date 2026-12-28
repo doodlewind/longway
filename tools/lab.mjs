@@ -19,7 +19,7 @@ try{
     console.log(device.adapterInfo?.architecture,...device.features)
     device.lost.then(e=>console.error('Device lost',e.message))
     window.times=[]
-    window.run=async({s,n,shot={},speed=18,color=0,open=false,offset=-1.63,
+    window.run=async({s,n,shot={},speed=18,color=0,open=false,offset=1.63,
       wheel=0,rpm,brake=0,lamps,scale=1,shutter=1,name,capture=true})=>{
       const dt=1/24
       const start=performance.now()

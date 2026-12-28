@@ -92,7 +92,6 @@ export function terraces(id,base,contact,grass,shoots,shrubs,stones,marks){
         const w=1.238+1.041*seed(),angle=seed()
         if(a<82)shoots.push(p.x,p.y-h*.231,base-along,h,w,angle*6.283)
         shrubs.push(p.x,p.y-h*.281,base-along,h*w*1.373,h*1.138,6,angle,stable)
-        if(a<40)marks.push(off,along-start,h*w*.784,.897)
       }
     }
   }

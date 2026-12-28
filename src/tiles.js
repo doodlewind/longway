@@ -8,7 +8,7 @@ import {pasture} from './pasture.js'
 import {terraces,valleyFloor} from './terraces.js'
 import {barrier} from './barrier.js'
 import {drift} from './debris.js'
-import {canopy,riverside,undercut,oldGrowth,forestFloor,woodland} from './forest.js'
+import {canopy,riverside,undercut,oldGrowth,forestFloor,woodland,pineCard} from './forest.js'
 import {footing} from './footing.js'
 import {imprint} from './sod.js'
 import {lightGrid} from './light-grid.js'
@@ -221,7 +221,6 @@ export function makeTile(id,local=false,delta){
       if(angle<shade*.44||(angle*11.41)%1<open*.247)continue
       const root=contact(st,local)
       if(a<82){
-        marks.push(local,st-start,h*w*.743,.853)
         scrub.push(root.x,root.y-h*.223,base-st,h,w,angle*6.283)
       }
       shrubs.push(root.x,root.y-h*.271,base-st,h*w*1.36,h*1.124,6,angle,patch)
@@ -248,7 +247,7 @@ export function makeTile(id,local=false,delta){
         const kind=rand()<.49?4:rand()<.51?5:7
         const span=h*(.481+.22*rand()),angle=rand()
         if(q.chute>.48)continue
-        conifers.push(root.x,root.y-.054*h,base-s,span,h,kind,angle,density)
+        pineCard(conifers,r,base,root,span,h,kind,angle,density,302,.054)
       }
     }else if(density>.544&&rand()>.38){
       const [gravel,shrub,moisture,nz]=pasture(r,off)
@@ -275,7 +274,7 @@ export function makeTile(id,local=false,delta){
       const height=(4.6+grove()*8.43)*(.51+smooth(.679,.925,wet))
       const type=grove()>.5?7:grove()<.66?4:5
       const root=contact(s,off)
-      conifers.push(root.x,root.y-height*.087,base-s,(.44+grove()*.48)*height,height,type,grove(),wet)
+      pineCard(conifers,r,base,root,(.44+grove()*.48)*height,height,type,grove(),wet,606,.087)
     }
   }
   // On the lake-facing bank, low scrub takes root just above flood
@@ -296,7 +295,6 @@ export function makeTile(id,local=false,delta){
       const w=.88+grow()*.782,angle=grow()
       if(off<31&&h>.48){
         scrub.push(p.x,p.y-.254*h,base-s,h,w,angle*6.283)
-        marks.push(off,s-start,h*w*.716,.872)
       }
       shrubs.push(p.x,p.y-.303*h,base-s,h*w*1.8,h*1.32,6,angle,shrub)
     }
@@ -321,7 +319,6 @@ export function makeTile(id,local=false,delta){
         const w=.796+grow()*.796,angle=grow()
         if(distance>-36&&h>.641){
           scrub.push(p.x,p.y-.238*h,base-s,h,w,angle*6.283)
-          marks.push(distance,s-start,h*w*.71,.86)
         }
         shrubs.push(p.x,p.y-.341*h,base-s,h*w*1.724,h*1.316,6,angle,shrub)
       }
@@ -349,7 +346,7 @@ export function makeTile(id,local=false,delta){
       }
     }
   }
-  riverside(id,base,contact,conifers,shrubs,scrub,marks,plant)
+  riverside(id,base,contact,conifers,shrubs,scrub,plant)
   oldGrowth(id,base,contact,plant,conifers)
   const pine=resolve(conifers)
   // Shade-loving undergrowth collects at the foot of the slope.
@@ -368,7 +365,6 @@ export function makeTile(id,local=false,delta){
       if(q.chute>.48)continue
       if(Math.abs(off)<23&&patch>.627){
         scrub.push(root.x,root.y-.231*h,base-s,h,.63*w,angle*6.283)
-        marks.push(off,s-start,h*w*.431,.834)
       }
       shrubs.push(root.x,root.y-h*.26,base-s,h*w,h,6,angle,patch)
     }
@@ -404,7 +400,7 @@ export function makeTile(id,local=false,delta){
   const debris=drift(id,ground,marks)
   const fringe=grass.length
   terraces(id,base,contact,grass,scrub,shrubs,debris,marks)
-  trimScrub(base,scrub,shrubs)
+  trimScrub(base,scrub,shrubs,marks,start)
   const roots=new Float32Array(grass)
   return {id,base,road,ground,openCountry,snowy,debris,fallen,blocks,points:lightGrid(id),sod:imprint(marks),scrub:new Float32Array(scrub),grass:roots,
     tussocks:roots.subarray(fringe),shrubs:new Float32Array(shrubs),conifers:new Float32Array(conifers),pine,boulders,posts,fences,rails}

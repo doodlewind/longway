@@ -5,7 +5,7 @@ import {attribute,normalWorld,cameraPosition,positionWorld,uv,varying,wgslFn} fr
 import {air} from './light.js'
 import {rng} from './math.js'
 
-export function flaxMesh(){
+export function flaxMesh(flowers=true){
   const pos=[],st=[],leaves=[],index=[],far=[]
   const rand=rng(356845)
   const {sin,cos,pow}=Math
@@ -49,11 +49,16 @@ export function flaxMesh(){
   }
   // A tall flower stalk, with small paired seed heads on ascending twigs.
   function stem(a,b,r0,r1){
+    if(!flowers)return
+    const first=index.length
     for(let j=0;j<=1;j++)for(let i=0;i<=3;i++){
       const d=i*2.094395,r=j?r1:r0,[x,y,z]=j?b:a
       const k=vertex(x+r*sin(d),y,z+r*cos(d),i/3,j,1.23,0)
       if(j&&i)index.push(k,k-4,k-1,k-1,k-4,k-5)
     }
+    // The flowering silhouette clears the leaves. Never lop it off when
+    // the rest of the fan switches to its inexpensive distant geometry.
+    far.push(...index.slice(first))
   }
   stem([0,0,0],[-.214,1.54,.131],.0163,.0072)
   for(let i=0;i<7;i++){
@@ -91,7 +96,7 @@ fn flax(growth:vec2f,st:vec2f,p:vec3f,eye:vec3f,n:vec3f,sun:vec3f,light:vec3f,sk
   let rim=pow(max(0.,dot(sun,normalize(p-eye))),5.);
   let glow=light*vis*(.175+.733*through+.344*rim);
   let finish=pow(saturate(abs(dot(n,normalize(sun+normalize(eye-p))))),31.);
-  let wax=(.037+.138*resin)*(1.-dry)*finish*vis*light;
+  let wax=(.029+.097*resin)*(1.-dry)*finish*vis*light*(1.-.86*smoothstep(6.,23.,length(p-eye)));
   let surface=pigment*striae*(sky*.338+glow);
   return aerial((surface+wax)*cover,p,eye,sun,gold);
 }`,[air])
@@ -102,5 +107,6 @@ export function harakeke(l){
   material.colorNode=tone(maturity,uv(),positionWorld,cameraPosition,n,l.dir,l.sunColor,l.local(n),l.foliage(positionWorld,n),l.gold)
   // Only the flower stem and seed heads need thin-object integration.
   material.receiverNode=maturity.x.greaterThan(1.11).select(-.5,1.)
-  return {...flaxMesh(),material,shadow:true,range:'detail'}
+  const bed=flowers=>({...flaxMesh(flowers),material,shadow:true,range:'detail'})
+  return {flax:bed(false),flowering:bed(true)}
 }

@@ -94,7 +94,6 @@ export function foreshore(id,base,footing,delta,blocks,scrub,shrubs,marks){
         if(floor<4.77)continue
         if(off<53&&h>.73){
           scrub.push(p.x,floor-.224*h,base-t,h,w,spin*6.283)
-          if(off<42)marks.push(off,t-start,h*w*.73,.85)
         }
         shrubs.push(p.x,floor-.301*h,base-t,h*w*1.764,h*1.38,6,spin,.454+.41*line)
       }else if(floor+h*.51>4.13&&h>.213){

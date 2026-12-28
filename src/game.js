@@ -7,7 +7,6 @@ import {audioClock} from './audio-clock.js'
 import {input} from './input.js'
 import {mod,clamp,chapters,chapterAt,LENGTH} from './route.js'
 import {realtime,dimensions} from './realtime.js'
-import {mobile} from './picture.js'
 import {offerRestart} from './graphics.js'
 
 export async function game(canvas,params,loading){
@@ -31,7 +30,7 @@ export async function game(canvas,params,loading){
   const dims=dimensions(quality)
   const adaptive=new Adaptive(dims.scale)
   const locations=[
-    [24286,opening],[17712,opening],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true}]]
+    [24286,opening],[17712,opening,true],[12053,{cockpit:true}],[6949,opening],[2715,{cockpit:true},true]]
   const stations=[...locations.map(([s])=>s),v.s]
   let controls,ticker,timer,resizeTimer,stopped=false
   function halt(){
@@ -100,7 +99,6 @@ export async function game(canvas,params,loading){
     redraw()
   }
   function queuePicture(){
-    if(!mobile)return adjust()
     // Coalesce taps and resizes. Stop submitting frames until all work
     // using the old history, shadows, cloud chart and probe has retired.
     pendingPicture=true
@@ -116,7 +114,6 @@ export async function game(canvas,params,loading){
     if(stopped||!valid(q)||q===app.quality)return
     trial.begin(q)
     app.quality=q
-    if(!mobile)world.preset(q)
     queuePicture()
   }
   function redraw(){
@@ -233,13 +230,19 @@ export async function game(canvas,params,loading){
         else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>ui.notice('Full screen unavailable'))
         else ui.notice('Full screen unavailable')
         break
-      case 'Escape':ui.close();break
+      case 'Escape':
+        if(ui.active)ui.close()
+        else{director.look.reset();dirty=true}
+        break
       case 'Slash':ui.help();break
       case 'Backquote':ui.debug();break
       case 'BracketLeft':previousNext(-1);break
       case 'BracketRight':previousNext(1);break
       case 'driving':if(app.paused)pause(false);break
-      case 'grab':break
+      case 'look':
+        if(app.paused)dirty=true
+        ui.dismissHint()
+        return true
       default:return false
     }
     ui.wake();ui.update()
@@ -342,10 +345,10 @@ export async function game(canvas,params,loading){
     world.preset(app.quality)
     adjust()
   }
-  for(const [i,[s,shot]] of locations.entries()){
+  for(const [i,[s,shot,open=false]] of locations.entries()){
     await nextPaint()
     if(!i||pictureChanged())applyPicture()
-    await rt.preflight(initial(s),shot,loading.view(i,s,shot))
+    await rt.preflight({...initial(s),open},shot,loading.view(i,s,shot))
   }
   await loading.stage('opening')
   await rt.stream(v.s,false,loading.opening)
@@ -361,7 +364,7 @@ export async function game(canvas,params,loading){
   loading.stage('ready')
   loading.dismiss()
   loading=null
-  controls=input(canvas,action,ui.gesture)
+  controls=input(canvas,action,ui.gesture,director.look)
   sound.onSong=title=>ui.notice(title,'radio')
   sound.error=e=>{
     console.warn('Sound unavailable',e)

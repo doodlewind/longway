@@ -70,13 +70,13 @@ test('The rock survey used by the surf stays offshore across laps',()=>{
 })
 
 test('Flax fans and each fork on the outside of the shrub crown clear the asphalt',()=>{
-  const brush=thicketMesh().attributes.position,flax=flaxMesh()
+  const brush=thicketMesh().attributes.position,flax=flaxMesh(),flowering=flaxMesh(true)
   assert.ok(flax.proxy.index.array.every(i=>i<flax.geometry.attributes.position.count))
   for(let j=0;j<brush.count;j++)assert.ok(Math.hypot(brush.getX(j),brush.getZ(j))<=branchRadius)
   for(const id of [38,119,130,136,144,150,161]){
     const t=makeTile(id,true)
     const table=placements(t)
-    for(const [name,p] of [['scrub',brush],['flax',flax.geometry.attributes.position]]){
+    for(const [name,p] of [['scrub',brush],['flax',flax.geometry.attributes.position],['flowering',flowering.geometry.attributes.position]]){
       const data=table[name]||[]
       for(let i=0;i<data.length;i+=20){
         const x=data[i+12],s=t.base-data[i+14]

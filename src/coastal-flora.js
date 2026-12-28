@@ -74,14 +74,15 @@ export function strandline(id,base,contact,blocks,scrub,shrubs,marks){
       if(plant.y>r.h+2.3&&hill<.264)continue
       const limited=Math.max(.16,Math.min(h,(a-4.857)/(1.31*w)))
       scrub.push(plant.x,plant.y-limited*.229,base-t,limited,w,seed*6.28)
-      marks.push(off,t-start,limited*w*.68,.919)
     }
     const crown=h*(1.-.347*cliff)
     const z=base-t
     const hue=.34+.573*moss
     shrubs.push(plant.x,plant.y-.323*crown,z,crown*w*1.86,crown*1.27,6,seed,hue)
     if(a>16&&seed>.231){
-      shrubs.push(plant.x+crown*.436,plant.y-.31*crown,z+crown*(.64-roll()),crown*1.482,crown*(.923+.374*roll()),6,roll(),hue*.84)
+      // A second crown belongs on the hillside, clear of the roadside.
+      const dz=.64-roll(),rise=.923+.374*roll(),turn=roll()
+      if(a>32+19*turn&&seed>.61)shrubs.push(plant.x+crown*.436,plant.y-.31*crown,z+crown*dz,crown*1.482,crown*rise,6,turn,hue*.84)
     }
   }
 
@@ -127,7 +128,6 @@ export function strandline(id,base,contact,blocks,scrub,shrubs,marks){
   for(const {pt,h,w,off,seed,s,wet} of beds.values()){
     if(off>-36){
       scrub.push(pt.x,pt.y-.241*h,base-s,h,w,seed*6.28)
-      marks.push(off,s-start,h*w*.69,.872)
     }
     shrubs.push(pt.x,pt.y-.28*h,base-s,h*w*1.57,h*1.19,6,seed,.18+.411*wet)
   }
@@ -158,9 +158,12 @@ export function fans(buf,contact,place){
       const wet=fresh?r.lake:r.coast
       const plant=radius*(.61+.474*seed())*wet
       if(plant<.32)continue
-      const h=Math.min(plant,(Math.abs(pt.x-r.x)-4.64)*.656)
+      const h=Math.min(.89+.16*wet,plant*.81,(Math.abs(pt.x-r.x)-4.88)*.656)
       const w=h*(.73+seed()*.417)
-      place('flax',pt.x,pt.y-.142*h,base-s,w,h*(.902+.27*seed()),w,seed()*6.283)
+      const height=h*(.902+.27*seed()),yaw=seed()*6.283
+      // A stand shares one flower spike. Leave breathing room between
+      // the fans, particularly against the bright water at sunset.
+      if(j%3!==2)place(!j&&yaw>2.1?'flowering':'flax',pt.x,pt.y-.142*h,base-s,w,height,w,yaw)
     }
   }
 }

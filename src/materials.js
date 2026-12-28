@@ -7,6 +7,13 @@ import * as T from 'three/webgpu'
 import {normalMap,uv,output,positionWorld,positionLocal,normalWorld,cameraPosition,wgslFn,texture,cubeTexture,attribute,varying,sampler,vec2,vec3,vec4,float,uniform,mix} from 'three/tsl'
 import {air} from './light.js'
 
+// Integral of a three-metre dash repeating every ten metres. Differencing
+// the two ends of a pixel footprint also works across multiple periods.
+const marking=wgslFn(`
+fn marking(s:f32,period:f32,width:f32)->f32{
+  let n=floor(s/period);
+  return width*n+clamp(s-period*n-.5*(period-width),0.,width);
+}`)
 const highway=wgslFn(`
 fn highway(v:vec2f,weather:vec4f,p:vec3f,eye:vec3f,tex0:vec3f,chip:vec3f,noise0:vec3f,grit:vec3f,seal:vec3f,page:vec4f)->vec4f{
   let d=length(p-eye);
@@ -34,17 +41,21 @@ fn highway(v:vec2f,weather:vec4f,p:vec3f,eye:vec3f,tex0:vec3f,chip:vec3f,noise0:
   let scuff=bloom*(1.-smoothstep(.108,.283,wheel))*(.5+.409*abrasion);
   let macadam=mineral*fleck*chips*roadAge*(1.-tire*.217+.437*(local.r-.5))*(1.-wet*.526)*(1.-.34*scuff);
   let asphalt=macadam*(1.-local.g*.687)*(1.-local.b*.39);
-  let dash=1.-smoothstep(1.472,1.525+min(.51,w),abs(fract((v.y+.06)/10.)-.5)*10.);
+  let along=max(.026,.5*fwidth(v.y));
+  let dash=(marking(v.y+.06+along,10.,3.)-marking(v.y+.06-along,10.,3.))/(2.*along);
   let white=vec3f(1.73,1.705,1.571)*(.593+.448*worn)*(.89+.194*noise0.r+.53*rough);
-  let line=(1.-smoothstep(.061-w,.061+w,abs(u)))*dash;
-  let edge=1.-smoothstep(.067-w,.067+w,abs(abs(u)-3.281));
+  let dist=vec2f(abs(u),abs(abs(u)-3.281));
+  let band=vec2f(.061,.067);
+  let paint=saturate((min(dist+w,band)-max(dist-w,-band))/(2.*w));
+  let line=paint.x*dash;
+  let edge=paint.y;
   let pavement=mix(asphalt,white,max(edge,line)*(.26+.74*worn)*(1.-.24*bloom));
   let dust=smoothstep(3.377,3.642,x+warp*8.14+(local.a-.5)*.437+(noise0.g-.5)*.374+.277*(grit.g-.531));
   let ballast=dot(grit,vec3f(.26,.577,.163));
   let shoulder=vec3f(.614,.696,.741)*ballast*ballast*(.82+.28*local.a)*chips;
   let road=mix(pavement,shoulder,dust);
   let h=1.-exp(-max(d-120.,0.)*.00051);
-  let stripes=1.-smoothstep(.012,.025,abs(fract(v.y*.25)-.5));
+  let stripes=(marking(v.y+along,4.,.148)-marking(v.y-along,4.,.148))/(2.*along);
   // Dry, angular chips make a poor reflector. A polished wheel path,
   // fresh tar and beads in the line paint still catch the sun.
   let dusted=.017+.115*clamp(chips,.2,2.61)+.046*tire+.158*local.b;
@@ -54,7 +65,7 @@ fn highway(v:vec2f,weather:vec4f,p:vec3f,eye:vec3f,tex0:vec3f,chip:vec3f,noise0:
   let tar=local.g*mix(.193+.431*fresh,1.,wet);
   let polish=max(max(wet,tar),max(dusted,.78*max(edge,line)));
   return vec4f(mix(road*(1.-weather.z*.19)*(1.-stripes*weather.w*.5),vec3f(.192,.203,.225),h),saturate(polish));
-}`)
+}`,[marking])
 const landscape=wgslFn(`
 fn foreground(v:vec2f,biome:vec4f,p:vec3f,eye:vec3f,n:vec3f,sun:vec3f,light:vec3f,gold:f32,ocean:f32,visibility:f32,incoming:vec3f,
   grass:vec3f,fine:vec4f,fan:f32,marble:vec3f,shale:vec3f,pebble:vec3f,noise0:vec3f,scale:vec3f,face:vec3f,ridge:vec3f,
