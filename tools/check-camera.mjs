@@ -1,19 +1,22 @@
 // Exercise the interactive entry point, including its real adaptive budget.
-// Run again with WEBKIT=1 for an iPhone viewport and mobile GPU budgets.
+// WEBKIT selects the engine. PHONE selects mobile gestures and GPU budgets.
+// By default WebKit uses an iPhone viewport and Chrome uses desktop.
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {chromium,webkit,devices} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
 import {pixels} from '../src/cadence.js'
 import {picture} from '../src/picture.js'
 
-const {URL_BASE='http://127.0.0.1:4192/',OUT='.cache/camera',WEBKIT}=process.env
+const {URL_BASE='http://127.0.0.1:4192/',OUT='.cache/camera',WEBKIT,PHONE=WEBKIT}=process.env
 const engine=WEBKIT?'webkit':'chrome'
-const viewport=WEBKIT?{width:844,height:390}:{width:1280,height:720}
+const viewport=PHONE?{width:844,height:390}:{width:1280,height:720}
 const {width:w,height:h}=viewport
 const browser=await (WEBKIT?webkit.launch():chromium.launch({channel:'chrome',args:['--mute-audio']}))
 try{
   await mkdir(OUT,{recursive:true})
-  const page=await browser.newPage({...WEBKIT&&devices['iPhone 16 Pro Max'],viewport})
+  const page=await browser.newPage({...PHONE&&devices['iPhone 16 Pro Max'],viewport})
+  await watchGPU(page)
   const errors=[],tiers=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,520))})
@@ -22,8 +25,8 @@ try{
   page.setDefaultTimeout(25000)
   await page.addInitScript(()=>localStorage.setItem('longway.prefs',JSON.stringify({muted:true})))
   const shot=name=>page.screenshot({path:OUT+'/'+engine+'-'+name+'.jpg',quality:94,scale:'css'})
-  const click=selector=>page.locator(selector)[WEBKIT?'tap':'click']()
-  const wake=()=>WEBKIT?page.touchscreen.tap(119,126):page.mouse.move(318,210)
+  const click=selector=>page.locator(selector)[PHONE?'tap':'click']()
+  const wake=()=>PHONE?page.touchscreen.tap(119,126):page.mouse.move(318,210)
   const frames=async n=>{
     const next=await page.evaluate(n=>endlessRoad.rt.profile.frame+n,n)
     await page.waitForFunction(n=>endlessRoad.rt.profile.frame>=n,next)
@@ -69,11 +72,6 @@ try{
     await page.waitForFunction(()=>window.endlessRoad?.started||document.querySelector('#problem')?.textContent||
       document.querySelector('#recover')?.open,null,{timeout:180000})
     assert.equal(await page.locator('#problem').textContent(),'')
-    await page.evaluate(()=>{
-      const device=endlessRoad.rt.world.renderer.backend.device
-      device.lost.then(e=>console.error('Device lost',e.message))
-      device.addEventListener('uncapturederror',e=>console.error(e.error.message))
-    })
     await frames(6)
     await page.locator('#loader').waitFor({state:'detached'})
     assert.ok(await page.evaluate(()=>endlessRoad.drive.state.offset>1.2))
@@ -91,8 +89,8 @@ try{
     for(const quality of ['low','medium','high']){
       await click('[data-quality="'+quality+'"]')
       const dpr=await page.evaluate(()=>devicePixelRatio)
-      const {width,height,scale}=pixels(w,h,dpr,quality,!!WEBKIT)
-      const {cube}=picture(quality,!!WEBKIT)
+      const {width,height,scale}=pixels(w,h,dpr,quality,!!PHONE)
+      const {cube}=picture(quality,!!PHONE)
       await page.waitForFunction(cube=>endlessRoad.rt.world.cube.width===cube&&!endlessRoad.rt.world.needsProbe,cube)
       await frames(3)
       const record=await page.evaluate(()=>{
@@ -111,7 +109,7 @@ try{
     }
     for(const [i,tier] of tiers.entries())if(i>0){
       assert.ok(tier.cube>tiers[i-1].cube)
-      if(WEBKIT)assert.ok(tier.width>tiers[i-1].width)
+      if(PHONE)assert.ok(tier.width>tiers[i-1].width)
     }
     await writeFile(OUT+'/'+engine+'.json',JSON.stringify(tiers,null,2))
     await click('#close')
@@ -123,7 +121,7 @@ try{
     await view(6)
     await shot('drone')
     await look('sweep',-1)
-    if(WEBKIT){
+    if(PHONE){
       await page.setViewportSize({width:390,height:844})
       await page.waitForFunction(()=>endlessRoad.rt.profile.width<endlessRoad.rt.profile.height)
       await frames(7)

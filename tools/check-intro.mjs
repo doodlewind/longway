@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {chromium,webkit} from 'playwright'
+import {muteSpeakers,watchGPU} from './browser-checks.mjs'
 import {length,modern,caption,captions} from '../src/intro/timeline.js'
 import {parked} from '../src/intro/take.js'
 
@@ -10,26 +11,14 @@ const trace=process.argv.includes('--trace')
 const natural=trace||process.argv.includes('--watch'),rapid=process.argv.includes('--skip')
 const pace=process.argv.includes('--pace'),preroll=pace||process.argv.includes('--preroll')
 const stress=process.argv.includes('--stress')
+const silent=process.argv.includes('--silent')
 if(stress&&!preroll)throw Error('--stress needs --preroll')
 const times=TIMES.split(' ').map(Number)
 mkdirSync(OUT,{recursive:true})
 const browser=WEBKIT?await webkit.launch():await chromium.launch({channel:'chrome',args:['--mute-audio']})
 const page=await browser.newPage({viewport:{width:+W,height:+H},hasTouch:!!TOUCH,isMobile:!!TOUCH})
-if(WEBKIT)await page.addInitScript(()=>{
-  if(!/^https?:/.test(location.protocol))return
-  // Keep all gesture and decoding paths live without using the speakers.
-  localStorage.setItem('longway.prefs',JSON.stringify({muted:true}))
-  const connect=AudioNode.prototype.connect
-  AudioNode.prototype.connect=function(...args){
-    if(args[0]===this.context.destination){
-      const silence=this.context.createGain()
-      silence.gain.value=0
-      connect.call(silence,args[0])
-      args[0]=silence
-    }
-    return connect.apply(this,args)
-  }
-})
+await watchGPU(page)
+if(WEBKIT)await muteSpeakers(page,true)
 const errors=[]
 page.setDefaultTimeout(260000)
 page.on('pageerror',e=>{errors.push(e.message);console.error('page',e.stack?.slice(0,730))})
@@ -39,9 +28,9 @@ page.on('console',msg=>{
   if(['error','warning','log'].includes(msg.type()))console.log(msg.type(),t.slice(0,550))
 })
 page.on('requestfailed',request=>console.log('failed',request.url().slice(0,99),request.failure()))
-page.on('crash',()=>console.error('Page crashed'))
+page.on('crash',()=>errors.push('Page crashed'))
 await page.routeWebSocket(/./,()=>{})
-if(stress)await page.addInitScript(()=>{
+if(stress||silent)await page.addInitScript(()=>{
   localStorage.setItem('longway.prefs',JSON.stringify({muted:true}))
 })
 if(natural||pace)await page.addInitScript(trace=>{
@@ -125,8 +114,8 @@ try{
   if(natural||rapid||pace){
     await shot('dot')
     const sound=page.locator('#intro-audio')
-    if(await sound.getAttribute('aria-pressed')==='false')await page.keyboard.press('m')
-    await page.waitForFunction(()=>document.querySelector('#intro-audio')?.ariaPressed==='true')
+    if(await sound.getAttribute('aria-pressed')!==String(!silent))await page.keyboard.press('m')
+    await page.waitForFunction(on=>document.querySelector('#intro-audio')?.ariaPressed===on,String(!silent))
     if(natural&&!trace)for(const t of times)await at(t)
   }else{
     for(const t of times.filter(x=>x<modern))await at(t)
@@ -176,6 +165,20 @@ try{
       assert.ok(await page.evaluate(()=>performance.now()-projection.end>=2100))
     }
     console.log('start, warm, handoff (ms)',[first,ready,end].map(Math.round))
+    if(pace||trace){
+      // Skip the held preparation frame and final handoff. Separate
+      // scheduling gaps from the time spent drawing and waiting for GPU.
+      const live=frames.filter(([,,t])=>t>modern&&t<length)
+      const gaps=at=>live.slice(1).map((f,i)=>at(f)-at(live[i]))
+      const summary=a=>{
+        const data=a.filter(Number.isFinite).sort((x,y)=>x-y)
+        return [.5,.95,.99,1].map(q=>data[Math.floor(q*(data.length-1))]?.toFixed(1))
+      }
+      console.log('Live frames',live.length,'p50 p95 p99 max (ms)',{
+        submitted:summary(gaps(f=>f[0]-f[6])),completed:summary(gaps(f=>f[0])),
+        gpu:summary(live.map(f=>f[4])),cpu:summary(live.map(f=>f[5]))
+      })
+    }
     for(const [a,b] of [[114,135],[135,139],[139,145],[145,150]]){
       const part=frames.filter(([,,t])=>t>=a&&t<b)
       const gaps=part.slice(1).map(([t],i)=>t-part[i][0]).sort((a,b)=>a-b)

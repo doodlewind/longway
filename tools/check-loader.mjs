@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {chromium,webkit} from 'playwright'
+import {muteSpeakers,watchGPU} from './browser-checks.mjs'
 
 const {URL_BASE='http://127.0.0.1:4192/',OUT='.cache/loading',ONLY='',THROTTLE='',WEBKIT=''}=process.env
 await mkdir(OUT,{recursive:true})
@@ -25,21 +26,8 @@ for(const mobile of WEBKIT?[true]:[false,true]){
     page.on('pageerror',e=>errors.push(e.stack))
     page.on('request',r=>{if(media.test(r.url()))requests.push(r.url())})
     page.setDefaultTimeout(240000)
-    if(WEBKIT)await page.addInitScript(()=>{
-      // No Chrome autoplay flag here. Start muted, then exercise a real
-      // touch gesture. Silence the speakers after the game's master bus.
-      localStorage.setItem('longway.prefs',JSON.stringify({muted:true}))
-      const connect=AudioNode.prototype.connect
-      AudioNode.prototype.connect=function(...args){
-        if(args[0]===this.context.destination){
-          const out=this.context.createGain()
-          out.gain.value=0
-          connect.call(out,args[0])
-          args[0]=out
-        }
-        return connect.apply(this,args)
-      }
-    })
+    await watchGPU(page)
+    if(WEBKIT)await muteSpeakers(page,true)
     await page.addInitScript(()=>{
       const songs=window.songs=[],trace=window.trace=[]
       const start=AudioBufferSourceNode.prototype.start

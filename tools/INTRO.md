@@ -41,13 +41,17 @@ The worker schedules a drawing every 1/24 second. With sound enabled,
 the drive's audio worklet can wake it directly over a MessageChannel,
 even during a long task on the page. This uses the player's existing
 audio context. It never changes the mix or sets the film time. The
-connection returns to the drive on a skip or the first live shot.
-Replays share the same worklet. A late setup cannot steal the connection
-after a skip.
+worker returns the connection on a skip or at the first live shot.
+While the Alps and cockpit are on screen, a temporary listener on that
+same port wakes the live renderer. Closing the film removes the listener
+without disturbing the drive. Replays reuse the worklet.
 
 With sound off or worklets unavailable, the drive's sleeping clock
-supplies extra wake-ups if presentation callbacks arrive late. All
-sources share one deadline and one drawing slot. A long stall resets the
+supplies extra wake-ups if presentation callbacks arrive late. The
+worker splits its waits when the OS delays a full 8.33 ms sleep. It
+returns to a single wait per tick when the timer is punctual. Browsers
+without shared memory use timeouts. All sources share one deadline
+and one drawing slot. A long stall resets the
 deadline. A hidden tab stops both the worker clock and the film clock.
 The illustrated route notes remain available with `?intro=0`, a direct
 view or location, or reduced motion.
@@ -128,9 +132,10 @@ and returning from a replay show the controls straight away.
   left-hand blends. The shadow pass packs these after the joint matrices.
 * When the drive supplies `ignite()`, that method owns the neutral gear
   and clutch. The cut transfers the elapsed key time and last dial reading.
-  The mix uses a single master bus. The optional early sampled loop is
-  skipped when the legacy clip is absent from the media manifest. In
-  that case the quieter arcade sound continues until the phone dips.
+  The mix uses a single master bus. The phone plays the cruise loop from
+  the same flat-four bank that the drive uses. If the bank is unavailable,
+  the quieter arcade sound continues until the phone dips. The timed
+  turnover recording follows the key. The live drive comes in at idle.
 
 ## Rebuilding assets
 
@@ -168,6 +173,7 @@ W=390 H=844 TOUCH=1 QUALITY=low node tools/check-intro.mjs --preroll
 WEBKIT=1 W=390 H=844 TOUCH=1 QUALITY=low node tools/check-intro.mjs --preroll
 TIMES='115 136 149' node tools/check-intro.mjs --preroll --stress
 W=1920 node tools/check-intro.mjs --pace
+W=1920 node tools/check-intro.mjs --pace --silent
 ```
 
 The leader check holds all scripts and stylesheets and measures the first
@@ -189,8 +195,13 @@ By default this check measures the muted opening.
 samples the sprites, flat polygons and HD shaders.
 
 Set `URL_BASE` with a trailing slash to test a production preview.
-`--watch` measures actual playback, handoff and replay. `--pace` runs
-the final live take. `--stress` also tests repeated pullbacks, rotation,
+`--watch` measures actual playback, handoff and replay. `--trace`
+checks all captions during uninterrupted playback. `--pace` starts at
+the first live shot. Both tracing and pacing report the median, 95th
+and 99th percentiles and maximum for submission and completion gaps,
+CPU time and GPU time. They exclude the held preparation frame and
+the final handoff. Use `--silent` to exercise the clock without sound.
+`--stress` also tests repeated pullbacks, rotation,
 a simulated phone cache failure, an interrupted restore and sound on return.
 
 With Chrome, FFmpeg and the development server, `node tools/intro-reel.mjs`

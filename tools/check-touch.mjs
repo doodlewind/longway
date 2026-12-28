@@ -2,6 +2,7 @@
 // Use real touch taps in both engines and native touch drags in Chrome.
 // Playwright WebKit exposes tap only, so use a captured pointer for drags.
 import {chromium,webkit,devices} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
 import {mkdir,mkdtemp,rm} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
@@ -20,6 +21,7 @@ try{
     ...(WEBKIT?{}:{channel:'chrome',args:['--mute-audio']})
   })
   const page=await context.newPage()
+  await watchGPU(page)
   const errors=[],requests=[]
   page.setDefaultTimeout(20000)
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,320))})

@@ -2,6 +2,7 @@
 // navigator, then leave the simulation, presentation and audio clocks
 // running. Check the real switches and displayed pixels on both layouts.
 import {chromium,webkit,devices} from 'playwright'
+import {muteSpeakers,watchGPU} from './browser-checks.mjs'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
@@ -33,6 +34,7 @@ try{
     {...devices['iPhone 15'],viewport:landscape,deviceScaleFactor:2}:
     {viewport:{width:1440,height:810}})
   const errors=[],requests=new Set()
+  await watchGPU(page)
   page.setDefaultTimeout(60000)
   await page.routeWebSocket(/./,()=>{})
   page.on('pageerror',e=>errors.push(e.stack||e.message))
@@ -43,18 +45,8 @@ try{
       errors.push(m.text().slice(0,720))
     }
   })
+  await muteSpeakers(page)
   await page.addInitScript(()=>{
-    // Exercise the real graph without playing out of the test machine.
-    const connect=AudioNode.prototype.connect
-    AudioNode.prototype.connect=function(...args){
-      if(args[0]===this.context.destination){
-        const silent=this.context.createGain()
-        silent.gain.value=0
-        connect.call(silent,args[0])
-        args[0]=silent
-      }
-      return connect.apply(this,args)
-    }
     // Only count events which actually entered the browser audio graph.
     window.cues=[]
     const original=AudioBufferSourceNode.prototype.start

@@ -1,4 +1,5 @@
 import {chromium} from 'playwright'
+import {watchGPU} from './browser-checks.mjs'
 import fs from 'node:fs'
 import {TILE} from '../src/route.js'
 const {W=1920,N=12,NAME='cadence',URL_BASE='http://localhost:4178/',ARGS='',QUERY='',VISIBLE='',AUDIO=''}=process.env
@@ -6,6 +7,7 @@ const width=+W,height=Math.round(width*9/16)
 const browser=await chromium.launch({channel:'chrome',headless:!VISIBLE,args:ARGS?ARGS.split(' '):[]})
 try{
  const p=await browser.newPage({viewport:{width,height}})
+ await watchGPU(p)
  const errors=[]
  fs.mkdirSync('.cache/bench',{recursive:true})
  const checkpoints='.cache/bench/'+NAME+'-progress.jsonl'

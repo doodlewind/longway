@@ -1,22 +1,25 @@
 // A real WebGPU drive. The device runs the production graph, including
-// the loading-radio handoff. Mute only Chrome's final speaker output.
-import {chromium} from 'playwright'
+// the loading-radio handoff. Mute only the final speaker output.
+import {chromium,webkit} from 'playwright'
+import {muteSpeakers,watchGPU} from './browser-checks.mjs'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 
-const {URL_BASE='http://127.0.0.1:4217/',OUT='.cache/shift',TOUCH=''}=process.env
+const {URL_BASE='http://127.0.0.1:4217/',OUT='.cache/shift',TOUCH='',WEBKIT}=process.env
 const mobile=!!TOUCH
 await mkdir(OUT,{recursive:true})
-const browser=await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=no-user-gesture-required']})
+const browser=WEBKIT?await webkit.launch():await chromium.launch({channel:'chrome',args:['--mute-audio','--autoplay-policy=no-user-gesture-required']})
 try{
   const viewport=mobile?{width:390,height:844}:{width:1440,height:900}
   const page=await browser.newPage({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:mobile?2:1,
     reducedMotion:mobile?'reduce':'no-preference'})
   const errors=[]
+  await watchGPU(page)
   page.on('console',m=>{if(m.type()==='error'||m.text().includes('Sound unavailable'))errors.push(m.text())})
   page.on('pageerror',e=>errors.push(e.stack))
   await page.routeWebSocket(/./,()=>{})
   page.setDefaultTimeout(180000)
+  if(WEBKIT)await muteSpeakers(page,true)
   await page.addInitScript(()=>{
     const starts=window.starts=[]
     const start=AudioBufferSourceNode.prototype.start
@@ -29,11 +32,14 @@ try{
   const press=key=>page.keyboard.press(key)
   const wait=predicate=>page.waitForFunction(predicate,undefined,{timeout:16000})
   const click=id=>mobile?page.locator('#'+id).tap():page.locator('#'+id).click()
-  const cdp=mobile&&await page.context().newCDPSession(page)
+  // Chrome can hold two independent fingers. Playwright WebKit supports
+  // taps, so hold the accelerator key while tapping a shift there.
+  const cdp=mobile&&!WEBKIT&&await page.context().newCDPSession(page)
   const finger={x:103,y:458,id:1}
   const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
   try{
-    await page.goto(URL_BASE+'?view=2&quality=low')
+    await page.goto(URL_BASE+'?view=2&quality=low',{waitUntil:'domcontentloaded'})
+    if(WEBKIT)await click('listen')
     await page.waitForFunction(()=>window.longway?.started)
     const launch=await page.evaluate(async()=>{
       const {sound,drive}=longway
@@ -73,23 +79,25 @@ try{
     await screen('gate')
     await wait(()=>longway.drive.state.gear===1&&longway.drive.state.shift===1)
     await screen('first')
-    if(mobile){
+    if(cdp){
       await touch('touchStart',{...finger,y:606})
       await touch('touchMove',finger)
     }else await page.keyboard.down('w')
     await wait(()=>longway.drive.state.rpm>3250)
-    if(mobile){
+    if(cdp){
       const {x,y,width,height}=await page.locator('#higher').boundingBox()
       const thumb={x:x+width/2,y:y+height/2,id:2}
       await touch('touchStart',finger,thumb)
       await touch('touchEnd',thumb)
-    }else await press('e')
+    }else if(mobile)await click('higher')
+    else await press('e')
     await wait(()=>longway.drive.state.shift>.32&&longway.drive.state.shift<.66)
     await screen('second')
     await wait(()=>longway.drive.state.gear===2&&longway.drive.state.shift===1)
     if(mobile){
       assert.ok(await page.evaluate(()=>longway.drive.state.throttle>.9))
-      await touch('touchEnd')
+      if(cdp)await touch('touchEnd')
+      else await page.keyboard.up('w')
     }else{
       await page.keyboard.up('w')
       await page.keyboard.down('x')

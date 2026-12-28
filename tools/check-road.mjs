@@ -2,6 +2,7 @@
 // reference across the seam of the ring, forward, backward and after seeks.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
+const {URL_BASE='http://localhost:4178/'}=process.env
 const browser=await chromium.launch({channel:'chrome'})
 try{
  const page=await browser.newPage({viewport:{width:960,height:540}})
@@ -9,7 +10,7 @@ try{
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
- await page.goto('http://localhost:4178/?lab&w=960&h=540')
+ await page.goto(URL_BASE+'?lab&w=960&h=540')
  await page.evaluate(()=>window.ready)
  const result=await page.evaluate(async()=>{
    const {pavement}=await import('/src/pavement.js')

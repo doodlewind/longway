@@ -18,9 +18,9 @@ The opening film follows the same lakeside bend from a single white point to the
 
 Use **Replay intro** in Settings or press **I** during a drive. The car waits at the same position, with the same camera and pause state, until you skip or finish the film. A direct link to a camera or location and the system's reduced-motion setting open the illustrated route notes instead. You can also set `?intro=0` or `?intro=1` explicitly.
 
-The radio plays when you enter the drive if sound is enabled. Tap the song to pause or use the next-track button to change it. During the route notes, tap **Listen while loading** to start the radio early. In v2, you can also tune by tapping either end of the radio scale in Driver view.
+The radio plays when you enter the drive if sound is enabled. Tap the song to pause or use the next-track button to change it. During the route notes, tap **Listen while loading** to start the radio early. You can also tune by tapping either end of the radio scale in Driver view.
 
-V2 has a few rare roadside encounters. Turn **Settings → Roadside encounters** off at any time to have the road to yourself. On touchscreens, a small horn or headlight button appears when you can interact. The wheel centre also sounds the horn. On a gamepad press the left stick to flash or the right stick to honk. For a closer view of the luggage, leave the camera on Cinema when parking with the roof open.
+A few rare roadside encounters appear along the way. Turn **Settings → Roadside encounters** off at any time to have the road to yourself. On touchscreens, a small horn or headlight button appears when you can interact. The wheel centre also sounds the horn. On a gamepad press the left stick to flash or the right stick to honk. For a closer view of the luggage, leave the camera on Cinema when parking with the roof open.
 
 At the start of the road the flat-four cranks, catches and settles before the driver selects first. Pause the radio with **J** to hear the engine on its own.
 
@@ -59,9 +59,9 @@ The car starts in the right lane in Scenic Cruise with a changing camera. Use **
 | H, F, ? | Hide or show controls, full screen, keyboard help |
 | Backtick | Frame rate, rendering time and streaming diagnostics |
 
-Scenic Cruise shifts for you, including during brief steering, throttle and brake inputs. Let go and cruise resumes after a short delay. For manual driving press **R** or make a shift. Select **Driver** with **C** to see the right hand work the dog-leg lever. From neutral (**N**), press **E** for first. **Q** from first selects neutral. The driver handles the clutch and matches revs unless you hold **X**. An unsafe downshift is refused. Press **R** to resume cruise.
+Scenic Cruise shifts for you, including during brief steering, throttle and brake inputs. Let go and cruise resumes after a short delay. For manual driving press **R** or make a shift. Select **Driver** with **C** to see the right hand work the dog-leg lever. Press **0** for neutral, shown as **N** on the dash. Press **E** for first and **Q** to return to neutral. The driver handles the clutch and matches revs unless you hold **X**. An unsafe downshift is refused. Press **R** to resume cruise.
 
-On touchscreens, drag in the upper half to look around and the lower half to drive. Tap the steering wheel for manual control and use **−** and **+** to shift. A standard gamepad uses the left stick and triggers, D-pad down/up to shift, and the right face button for the clutch. The vibration slider adjusts engine and shift motion. It defaults to zero when the browser requests reduced motion.
+On touchscreens, tap the steering wheel for manual control and use **−** and **+** to shift while steering. A standard gamepad uses the left stick and triggers, D-pad down/up to shift, and the right face button for the clutch. The vibration slider adjusts engine and shift motion. It defaults to zero when the browser requests reduced motion.
 
 To hold a composition, pause and drag. Press **Esc** or choose the view again to reset it.
 
@@ -115,11 +115,19 @@ URL_BASE=http://127.0.0.1:4192/ PHONE=1 node tools/check-encounters.mjs
 URL_BASE=http://127.0.0.1:4192/ WEBKIT=1 node tools/check-encounters.mjs
 node tools/check-camera.mjs          # free look, roof, lane, presets and About
 WEBKIT=1 node tools/check-camera.mjs
+WEBKIT=1 PHONE= node tools/check-camera.mjs   # WebKit desktop
+PHONE=1 node tools/check-camera.mjs          # Chrome touch
 node tools/check-scenery.mjs         # moving bonnet frames on all three presets
 WEBKIT=1 STRIDE=1 node tools/check-scenery.mjs
 VIEW=6 OPEN=1 POSITIONS=305,5400,12124 OUT=.cache/drone node tools/check-scenery.mjs
 node tools/check-sun.mjs             # check the solar disc against near and distant terrain
 WEBKIT=1 node tools/check-sun.mjs
+
+# Offline engine takes use the dev server and FFmpeg. Live shifts use the preview.
+URL_BASE=http://127.0.0.1:4178/ node tools/check-engine.mjs
+URL_BASE=http://127.0.0.1:4192/ node tools/check-shift.mjs
+URL_BASE=http://127.0.0.1:4192/ TOUCH=1 node tools/check-shift.mjs
+# Prefix any of the three commands above with WEBKIT=1 to test that engine.
 
 # Check the HTTP cache across a full Chrome restart on the deployed build
 URL_BASE=https://endlessroad-alps.vercel.app/ node tools/check-http-cache.mjs
