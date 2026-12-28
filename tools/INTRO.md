@@ -106,7 +106,9 @@ and returning from a replay show the controls straight away.
   movement and the next frame in `Director` use the same lens. Pass
   the car state to both calls. The presence of a shift phase selects
   a wider portrait composition with space for the moving lever. The
-  phase value never pans the camera. Apply any motion of the driver
+  phase value never pans the camera. Below 0.65 width to height, the eye
+  moves back and up to retain the tachometer without looking through
+  the driver's sleeve. Apply any motion of the driver
   relative to the seat after the fixed lens is set.
 * In `cabin.js`, a moving lever replaces the static knob and `knobTex`.
   Keep the lever's own update outside the cockpit visibility check.

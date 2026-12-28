@@ -3,7 +3,7 @@ import * as T from 'three/webgpu'
 import {texture,uv,vec3,cubeTexture,reflectVector,float,positionGeometry,vec2} from 'three/tsl'
 import {piece,block,sweep,consolidate} from './automobile.js'
 import {target} from './develop.js'
-import {instruments} from './instruments.js'
+import {instrumentPod,instruments} from './instruments.js'
 import {cockpitHub,columnTilt} from './grip.js'
 import {wheelAssembly} from './rim.js'
 import {dashTop,instrumentHood} from './dash-top.js'
@@ -65,9 +65,7 @@ export function cabin(a,body,original,cube,finishes,bags,sampleBias){
   mount.position.copy(cockpitHub)
   mount.rotation.x=-columnTilt
   mount.add(wheel);group.add(mount)
-  const pod=new T.Group()
-  pod.position.set(-.322,.823,-.303)
-  pod.rotation.x=-.246
+  const pod=instrumentPod()
   instrumentHood(pod,a,light,bakelite)
   const dials=instruments(pod,metal,bakelite,cube,sampleBias,light)
   consolidate(pod)

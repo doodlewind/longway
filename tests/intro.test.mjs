@@ -7,7 +7,7 @@ import {frameCar} from '../src/lens.js'
 import {Drive} from '../src/drive.js'
 import {wakeClock} from '../src/intro/clock.js'
 import {atRest,parked,take} from '../src/intro/take.js'
-import {warningLamps} from '../src/instruments.js'
+import {layout as meters,dialSeat,instrumentPod,warningLamps} from '../src/instruments.js'
 import {activeArea} from '../src/intro/phone.js'
 import {layout} from '../src/intro/phone-strip.js'
 import {reveal,starter} from '../src/intro/reveal.js'
@@ -312,6 +312,35 @@ test('The final head movement and the driving camera project the same image on w
       near(camera.position.distanceTo(reference.position),0)
       near(camera.quaternion.angleTo(reference.quaternion),0)
       assert.ok(camera.projectionMatrix.equals(reference.projectionMatrix))
+    }
+  }
+})
+
+test('The portrait handoff keeps both main VDO faces inside the frame with a moving selector',()=>{
+  // Check the full circles on the glass plane in body coordinates. The
+  // small end of the aspect range has the least space beyond the tach.
+  const camera=new PerspectiveCamera(),point=new Vector3()
+  const pod=instrumentPod()
+  pod.updateMatrix()
+  const dials=meters.filter(([,,name])=>name==='rpm'||name==='speed')
+  assert.equal(dials.length,2)
+  for(let width=420;width<=1000;width++){
+    const aspect=width/1000
+    const eye=driverView(aspect,{shift:1})
+    camera.aspect=aspect
+    camera.fov=eye.fov
+    camera.position.set(eye.side,eye.height,eye.back)
+    camera.rotation.set(eye.tilt,eye.turn,0,'YXZ')
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    for(const [x,r,name] of dials){
+      const {y,z}=dialSeat(x)
+      for(let i=0;i<48;i++){
+        const angle=i*Math.PI/24
+        point.set(x+r*Math.cos(angle),y+r*Math.sin(angle),z+.014)
+        point.applyMatrix4(pod.matrix).project(camera)
+        assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y))<1,`${name} at ${aspect}`)
+      }
     }
   }
 })

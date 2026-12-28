@@ -10,8 +10,13 @@ const driver={cockpit:true}
 export function driverView(aspect,{shift}={}){
   const q=smooth(1.43,.42,aspect)
   const gate=shift==null?0:q
-  return {cockpit:true,side:-.322+.237*gate,turn:-.017*gate,tilt:-.195-.012*gate,
-    back:.253-.026*q+.022*gate,height:1.087-.002*q-.029*gate,fov:73.5+5*q+7.5*gate}
+  // On a tall phone the lever is close to the eye and the tach is
+  // farther left. Back up above the sleeve to fit both in a fixed view.
+  const tall=gate*smooth(.65,.42,aspect)
+  const edge=gate*smooth(.494,.42,aspect)
+  return {cockpit:true,side:-.322+.237*gate-.027*tall,turn:-.017*gate+.041*tall,
+    tilt:-.195-.012*gate-.023*tall-.028*edge,back:.253-.026*q+.022*gate+.018*tall+.054*edge,
+    height:1.087-.002*q-.029*gate+.034*tall+.027*edge,fov:73.5+5*q+7.5*gate}
 }
 // The horizon sits just below centre, with both wings at the lower corners.
 // Keep this rig shared with the Mount Cook photographic comparison.

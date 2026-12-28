@@ -11,6 +11,15 @@ const degrees=Math.PI/180
 export const layout=[
   [-.213,.039,'fuel'],[-.116,.048,'oil'],[0,.0565,'rpm'],[.117,.0485,'speed'],[.216,.039,'clock']
 ]
+export function instrumentPod(){
+  const pod=new T.Group()
+  pod.position.set(-.322,.823,-.303)
+  pod.rotation.x=-.246
+  return pod
+}
+export function dialSeat(x){
+  return {y:-.002-Math.abs(x)*.048,z:.014-Math.abs(x)*.022}
+}
 const revs=[-125,-110,-74,-35,7,49,90,124]
 export function revAngle(rpm){
   const t=7*clamp(rpm/7000)
@@ -229,8 +238,7 @@ export function instruments(group,metal,bakelite,cube,sampleBias,light){
   }
   const pivots=[]
   for(let [i,[x,r,name]] of layout.entries()){
-    const y=-.002-Math.abs(x)*.048
-    const z=.014-Math.abs(x)*.022
+    const {y,z}=dialSeat(x)
     const R=r*1000
     turned(group,bakelite,x,y,z,[[0,-39],[R+5.2,-39],[R+5.4,-9],[R+4.5,-6],[R+3,-5],[R+3,.6],[0,.6]],72)
     turned(group,rim,x,y,z,[[R+3.9,-4],[R+4.2,3],[R+3.4,12.3],[R+2.5,14.5],[R+.8,15.1],
