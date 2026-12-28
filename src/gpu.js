@@ -1,0 +1,114 @@
+// Three and our compute passes use the very same buffers. Keep this small
+// r188 adapter in one place. Indirect draw arguments are always uint32.
+import * as T from 'three/webgpu'
+import {AttributeType} from 'three/src/renderers/common/Constants.js'
+// Three r188 keeps an authoritative CPU copy of every node uniform
+// group. Its backend normally sends the modified ranges separately.
+// Our light and camera matrices leave many short islands of changes.
+// For a small group, one complete write costs far less than a dozen
+// browser-to-device messages. Never widen a geometry or storage update.
+export function compactUniformWrites(backend){
+  const update=backend.updateBinding
+  backend.updateBinding=function(binding){
+    if(binding.isNodeUniformsGroup&&binding.updateRanges.length>1&&binding.buffer.byteLength<=4096){
+      // No explicit ranges is Three's request to upload the group once.
+      binding.clearUpdateRanges()
+    }
+    return update.call(this,binding)
+  }
+}
+
+export function gpuAttribute(renderer,attribute,kind='STORAGE'){
+  renderer._attributes.update(attribute,AttributeType[kind])
+  return renderer.backend.get(attribute).buffer
+}
+// Normally r188 registers a geometry at first draw. A prefetched tile
+// could be evicted by a chapter jump without ever reaching a draw.
+// Register it first so its dispose handler also releases staged buffers.
+export function* primeGeometry(renderer,geo,index=true){
+  if(!renderer._geometries.has(geo))renderer._geometries.initGeometry(geo)
+  if(!geo.boundingSphere)geo.computeBoundingSphere()
+  yield
+  if(index&&geo.index){
+    gpuAttribute(renderer,geo.index,'INDEX')
+    yield
+  }
+  for(const attribute of Object.values(geo.attributes)){
+    gpuAttribute(renderer,attribute,'VERTEX')
+    yield
+  }
+}
+export function indirect(renderer,geometry,indexCount,instanceCount=0){
+  const info=new T.IndirectStorageBufferAttribute(new Uint32Array([indexCount,instanceCount,0,0,0]),1)
+  geometry.setIndirect(info)
+  return gpuAttribute(renderer,info,'INDIRECT')
+}
+export function compute(device,label,code,buffers){
+  const module=device.createShaderModule({label,code})
+  const pipeline=device.createComputePipeline({label,layout:'auto',compute:{module,entryPoint:'main'}})
+  const group=device.createBindGroup({label,layout:pipeline.getBindGroupLayout(0),
+    entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))})
+  return function run(enc,count,numY=1,numZ=1){
+    const pass=enc.beginComputePass({label})
+    pass.setPipeline(pipeline);pass.setBindGroup(0,group)
+    pass.dispatchWorkgroups(count,numY,numZ)
+    pass.end()
+  }
+}
+export function makeBuffer(device,size,usage=GPUBufferUsage.STORAGE){
+  return device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST})
+}
+
+// r188 omits the info update for draw*Indirect, whose final triangle
+// count is only available on the GPU. Still count the submitted command.
+export function countIndirect(renderer){
+  renderer.info.update(this,0,0)
+}
+
+// Measure the span of the actual frame on the device timeline. A delayed
+// main-thread callback from the browser is not a signal to cut resolution.
+export function stopwatch(device){
+  const {queue}=device
+  const fallback=()=>queue.onSubmittedWorkDone().then(()=>null)
+  if(!device.features.has('timestamp-query'))return ()=>fallback
+  const querySet=device.createQuerySet({type:'timestamp',count:2})
+  const output=device.createBuffer({size:16,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC})
+  // Metal can elide a pass without dispatches, including its timestamps.
+  // Issue one four-byte store at either end to keep both markers alive.
+  const mark=device.createComputePipeline({layout:'auto',compute:{
+    entryPoint:'main',module:device.createShaderModule({code:`
+    @group(0) @binding(0) var<storage,read_write> tick:u32;
+    @compute @workgroup_size(1) fn main(){tick+=1u;}`})
+  }})
+  const group=device.createBindGroup({layout:mark.getBindGroupLayout(0),
+    entries:[{binding:0,resource:{buffer:makeBuffer(device,4)}}]})
+  function submit(enc,write){
+    const pass=enc.beginComputePass({timestampWrites:{querySet,...write}})
+    pass.setPipeline(mark);pass.setBindGroup(0,group);pass.dispatchWorkgroups(1);pass.end()
+  }
+  // The final eight bytes can carry a visibility measurement. Share
+  // the frame's readback and completion signal, even at a camera cut.
+  const ring=Array.from({length:4},()=>device.createBuffer({size:24,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}))
+  let index=0
+  return function start(){
+    const slot=ring[index++%ring.length]
+    if(slot.mapState!=='unmapped')return fallback
+    const begin=device.createCommandEncoder()
+    submit(begin,{beginningOfPassWriteIndex:0})
+    queue.submit([begin.finish()])
+    return async function finish(measure){
+      const end=device.createCommandEncoder()
+      const receive=measure?.(end,slot,16)
+      submit(end,{endOfPassWriteIndex:1})
+      end.resolveQuerySet(querySet,0,2,output,0)
+      end.copyBufferToBuffer(output,0,slot,0,16)
+      queue.submit([end.finish()])
+      await slot.mapAsync(GPUMapMode.READ)
+      const data=slot.getMappedRange()
+      const [a,b]=new BigUint64Array(data)
+      receive?.(new Uint32Array(data,16,2))
+      slot.unmap()
+      return b>a?Number(b-a)*1e-6:null
+    }
+  }
+}

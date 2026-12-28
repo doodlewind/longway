@@ -1,0 +1,294 @@
+import {chapters,chapterAt,LENGTH,clamp,mod} from './route.js'
+import {lenses} from './director.js'
+import {swatches} from './finish.js'
+import {icon} from './icons.js'
+import './style.css'
+
+const shortcutList=[
+  ['Steer','A D', '← →'],['Accelerate / brake','W S','↑ ↓'],['Scenic Cruise','R'],
+  ['Change camera','C'],['Targa top','G'],['Pause drive','Space'],
+  ['Previous / next chapter','[ ]'],['Sound','M'],['Radio / next song','J','N'],
+  ['Full screen','F'],['Show or hide controls','H'],['Performance','`']
+]
+const shortcutText=shortcutList.map(([title,...keys])=>`<div><span>${title}</span>${keys.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('')
+const button=(id,label,symbol,body='',extra='')=>`<button type="button" id="${id}" aria-label="${label}" title="${label}" ${extra}>${icon(symbol)}${body}</button>`
+const railStops=chapters.map((chapter,i)=>`<button type="button" aria-label="Travel to ${chapter.name}" data-chapter="${i}" style="left:${chapter.start*100/LENGTH}%"><span>${chapter.name}</span></button>`).join('')
+const views=lenses.map((lens,i)=>`<button type="button" data-view="${i}">${lens}<small hidden></small>${icon('check')}</button>`).join('')
+const colours=swatches.map(({name,code,rgb},i)=>`<button type="button" data-colour="${i}" aria-label="${name}, paint code ${code}"><i style="--swatch:#${rgb.toString(16)}">${icon('check')}</i><span>${name}<small>${code}</small></span></button>`).join('')
+const volume=(name,label)=>`<label>${label}<input type="range" id="${name}" min="0" max="100" step="1" aria-label="${label} volume"></label>`
+const options=['low','medium','high'].map(n=>`<button type="button" data-quality="${n}">${n}</button>`).join('')
+const template=`
+  <header>
+    <h1 class="signature">Longway</h1>
+    <nav aria-label="Drive settings">
+      <div id="now" hidden>
+        ${button('music','Pause radio (J)','radio','<span></span>')}
+        ${button('skip','Next song (N)','next')}
+      </div>
+      ${button('sound','Sound on (M)','mute')}
+      ${button('settings','Settings','settings','','aria-expanded="false" aria-controls="panel"')}
+      ${button('full','Full screen (F)','full')}
+    </nav>
+  </header>
+  <div id="controls">
+    <section aria-label="Location" id="place">
+      <div id="part"><b>01</b><i></i>05</div>
+      <h2>Tasman Valley</h2>
+    </section>
+    <div id="middle" role="group" aria-label="Driving controls">
+      ${button('playing','Pause drive (Space)','pause')}
+      ${button('pilot','Toggle Scenic Cruise (R)','steering','<span>Scenic Cruise</span>')}
+      <div class="divider"></div>
+      ${button('lens','Camera (C)','camera','<span>Cinema</span>'+icon('arrow'),'aria-expanded="false" aria-controls="views"')}
+    </div>
+    <section id="speed" aria-label="Speed"><b>65</b><small>km/h</small></section>
+  </div>
+  <div id="track" role="group" aria-label="Route">
+    <div id="rail"><div id="played"></div><i></i><em id="marker" hidden></em></div>
+    ${railStops}
+    <div id="hint" hidden></div>
+  </div>
+  <section id="views" class="glass" aria-label="Camera" hidden>${views}</section>
+  <section class="glass" id="panel" aria-label="Settings" hidden>
+    <div class="title"><h2>Settings</h2>${button('close','Close','close')}</div>
+    <div id="setup">
+      <p>1969 Porsche 912 Targa</p>
+      <div class="swatches">${colours}</div>
+      <button id="top" type="button" role="switch" aria-checked="false">Open roof<span class="toggle"></span></button>
+      <hr>
+      <p>Sound</p>
+      <div id="song">
+        ${button('radio','Play radio','play')}<span>First Light</span>
+        ${button('next','Next song','next')}
+      </div>
+      ${volume('gain','Master')}${volume('level','Radio')}${volume('nature','Road')}
+      <hr>
+      <p>Picture quality</p>
+      <div class="presets">${options}</div>
+      <hr>
+      ${button('keys','Driving controls (?)','key','<span>Controls</span>'+icon('forward'))}
+    </div>
+    <div id="help" hidden>
+      ${shortcutText}
+      <p>Drag to drive</p>
+      <div class="copy">Drag sideways to steer and up or down to change speed. Release to let Scenic Cruise take the wheel.</div>
+      <button type="button" id="back">Back to settings</button>
+      <footer>
+        <a href="./CREDITS.txt" target="_blank" rel="noopener">Credits</a>
+        <a href="./THIRD-PARTY.txt" target="_blank" rel="noopener">Software licences</a>
+      </footer>
+    </div>
+  </section>
+`
+const padded=n=>String(n).padStart(2,'0')
+function glyph(b,id,label){
+  const svg=b.querySelector('svg')
+  if(svg.dataset.icon===id)return
+  svg.outerHTML=icon(id)
+  b.querySelector('svg').dataset.icon=id
+  b.title=label;b.setAttribute('aria-label',label)
+}
+export function hud(app){
+  const {drive,director,sound}=app
+  const bar=document.createElement('div'),note=document.createElement('div'),debug=document.createElement('output')
+  bar.id='ui';bar.innerHTML=template
+  debug.id='performance';debug.hidden=true
+  note.id='notice';note.setAttribute('role','status')
+  // The loader covers the buttons, but keyboard focus would otherwise
+  // reach them while the scene and preset controls are being created.
+  bar.inert=!app.started
+  document.body.append(bar,note,debug)
+  const get=selector=>bar.querySelector(selector)
+  const e=Object.fromEntries([...bar.querySelectorAll('[id]')].map(o=>[o.id,o]))
+  const {views,panel}=e
+  const title=get('#place h2'),chapter=get('#part b'),speed=get('#speed b')
+  const mode=get('#pilot span'),lens=get('#lens span')
+  let visible=false,locked=false,hideTimer,noteTimer,hovered=false,dragging=false,tabFocus=false
+  let lastPart=-1,active=null,displayed='',muted=false
+  const notice=(text,symbol='')=>{
+    if(locked)return
+    note.replaceChildren()
+    if(symbol)note.innerHTML=icon(symbol)
+    note.append(document.createTextNode(text))
+    note.classList.add('show')
+    clearTimeout(noteTimer)
+    noteTimer=setTimeout(()=>note.classList.remove('show'),2200)
+  }
+  function setVisible(on){
+    visible=on
+    bar.classList.toggle('visible',on)
+    document.body.classList.toggle('free',!on)
+  }
+  function autoHide(delay=3200){
+    clearTimeout(hideTimer)
+    if(!active&&!app.paused&&!hovered&&!dragging&&!tabFocus)hideTimer=setTimeout(()=>setVisible(false),delay)
+  }
+  function wake(delay=3200){
+    if(locked||!app.started)return
+    setVisible(true)
+    autoHide(delay)
+  }
+  function toggleLock(){
+    locked=!locked
+    if(locked){
+      close()
+      note.classList.remove('show')
+      setVisible(false)
+    }else wake()
+  }
+  function close(){
+    if(active){
+      active.hidden=true
+      active=null
+    }
+    e.settings.setAttribute('aria-expanded','false')
+    e.lens.setAttribute('aria-expanded','false')
+    autoHide()
+  }
+  function open(box,help=false){
+    const hide=box===active&&!help
+    close()
+    if(hide)return
+    locked=false
+    active=box;box.hidden=false
+    if(box===panel){
+      e.setup.hidden=help;e.help.hidden=!help
+      get('#panel h2').textContent=help?'Controls':'Settings'
+      e.settings.setAttribute('aria-expanded','true')
+      panel.scrollTop=0
+    }else e.lens.setAttribute('aria-expanded','true')
+    wake()
+  }
+  function select(nodes,property,key) {
+    for(const b of bar.querySelectorAll(nodes)){
+      const value=b.dataset[property]===String(key)
+      b.setAttribute('aria-pressed',value)
+    }
+  }
+  function update(){
+    const v=drive.state
+    const d=mod(v.s,LENGTH)
+    const part=chapterAt(d)
+    if(lastPart!==part){
+      lastPart=part
+      chapter.textContent=padded(part+1)
+      title.textContent=chapters[part].name
+      for(const node of bar.querySelectorAll('[data-chapter]'))node.classList.toggle('past',+node.dataset.chapter<=part)
+    }
+    if(visible){
+      speed.textContent=String(Math.round(v.speed*3.6))
+      e.played.style.width=d/LENGTH*100+'%'
+    }
+    const id=[app.paused,app.quality,director.mode,v.open,v.cruise,v.assistance,v.color,
+      sound.enabled,sound.radio,sound.title,!!document.fullscreenElement].join('/')
+    if(id===displayed)return
+    displayed=id
+    glyph(e.playing,app.paused?'play':'pause',(app.paused?'Resume':'Pause')+' drive (Space)')
+    e.pilot.setAttribute('aria-pressed',v.cruise)
+    mode.textContent=v.cruise?'Scenic Cruise':v.assistance?'Steering':'Manual'
+    const view=director.active(v)
+    lens.textContent=lenses[view]
+    e.top.setAttribute('aria-checked',v.open)
+    select('[data-colour]','colour',v.color)
+    for(const b of views.querySelectorAll('[data-view]')){
+      const i=+b.dataset.view,tag=b.querySelector('small')
+      b.setAttribute('aria-pressed',i===view)
+      tag.hidden=director.active(v,i)===i
+      tag.textContent=tag.hidden?'':i===director.mode?'Next cruise':'Cruise'
+    }
+    select('[data-quality]','quality',app.quality)
+    glyph(e.sound,sound.enabled?'sound':'mute',(sound.enabled?'Mute':'Sound on')+' (M)')
+    e.now.hidden=!sound.enabled
+    get('#song span').textContent=sound.title
+    get('#music span').textContent=sound.radio?sound.title:'Radio off'
+    glyph(e.music,sound.radio?'radio':'play',(sound.radio?'Pause':'Play')+' radio (J)')
+    glyph(e.radio,sound.radio&&sound.enabled?'pause':'play',sound.radio&&sound.enabled?'Pause radio':'Play radio')
+    glyph(e.full,document.fullscreenElement?'exit':'full',document.fullscreenElement?'Exit full screen (F)':'Full screen (F)')
+  }
+  function readRail(event){
+    const rect=e.track.getBoundingClientRect()
+    const u=clamp((event.clientX-rect.left)/rect.width,0,.999999)
+    const d=u*LENGTH
+    const part=chapterAt(d)
+    e.hint.hidden=!!event.target.closest('[data-chapter]')&&!dragging
+    e.hint.textContent=chapters[part].name+'  ·  '+(d/1000).toFixed(1)+' km'
+    e.hint.style.left=clamp(u*rect.width,75,rect.width-75)+'px'
+    e.marker.hidden=e.hint.hidden;e.marker.style.left=u*100+'%'
+    return d
+  }
+  function clearRail(){e.hint.hidden=true;e.marker.hidden=true}
+  function onLap(distance){
+    app.seek(Math.floor(drive.state.s/LENGTH)*LENGTH+distance)
+  }
+  e.track.onpointerdown=ev=>{
+    if(ev.button!==0||ev.target.closest('button'))return
+    dragging=true
+    e.track.setPointerCapture(ev.pointerId)
+    readRail(ev);wake()
+  }
+  e.track.onpointermove=readRail
+  e.track.onpointerleave=()=>{if(!dragging)clearRail()}
+  e.track.onpointerup=ev=>{
+    if(!dragging)return
+    dragging=false;onLap(readRail(ev));clearRail();wake()
+  }
+  e.track.onpointercancel=()=>{dragging=false;clearRail();wake()}
+  const click={
+    full:()=>app.action('KeyF'),pilot:()=>app.action('KeyR'),playing:()=>app.action('Space'),
+    sound:()=>app.action('KeyM'),top:()=>app.action('KeyG'),radio:()=>app.action('KeyJ'),
+    music:()=>app.action('KeyJ'),next:()=>app.action('KeyN'),skip:()=>app.action('KeyN'),
+    close,keys:()=>open(panel,true),back:()=>{close();open(panel)},
+    lens:()=>open(views),settings:()=>open(panel)
+  }
+  for(const [key,fn] of Object.entries(click))e[key].onclick=fn
+  for(const b of bar.querySelectorAll('[data-view]'))b.onclick=()=>{app.camera(+b.dataset.view);close()}
+  for(const b of bar.querySelectorAll('[data-chapter]'))b.onclick=()=>onLap(chapters[+b.dataset.chapter].start)
+  for(const b of bar.querySelectorAll('[data-colour]'))b.onclick=()=>{
+    drive.state.color=+b.dataset.colour
+    app.redraw()
+  }
+  for(const b of bar.querySelectorAll('[data-quality]'))b.onclick=()=>app.preset(b.dataset.quality)
+  for(const key of ['gain','level','nature']){
+    const control=e[key]
+    const show=()=>control.style.setProperty('--fill',control.value+'%')
+    control.value=Math.round(sound[key]*100);show()
+    control.oninput=()=>{
+      if(!sound.enabled)sound.toggle(true)
+      sound[key]=Number(control.value)/100
+      show();sound.adjust();update()
+    }
+  }
+  for(const zone of bar.querySelectorAll('nav,#track,#middle,.glass')){
+    zone.addEventListener('pointerenter',ev=>{if(ev.pointerType==='mouse'){hovered=true;wake()}})
+    zone.addEventListener('pointerleave',()=>{hovered=false;autoHide()})
+  }
+  window.addEventListener('pointermove',ev=>{if(ev.pointerType==='mouse')wake()},{passive:true})
+  window.addEventListener('pointerdown',ev=>{
+    tabFocus=false
+    if(active&&!active.contains(ev.target)&&!ev.target.closest('#lens,#settings'))close()
+    wake()
+  })
+  bar.addEventListener('focusin',ev=>{
+    if(ev.target.matches(':focus-visible')){
+      tabFocus=true;locked=false;wake()
+    }
+  })
+  bar.addEventListener('click',ev=>{
+    const b=ev.target.closest('button')
+    if(b&&ev.detail)b.blur()
+    wake();update()
+  })
+  function resumeHud(){if(app.paused)locked=false;wake();update()}
+  function diagnostics(p,stats) {
+    if(debug.hidden)return
+    debug.textContent=[
+      stats.fps.toFixed(1)+' fps   '+(p.gpu?'GPU ':'')+(p.gpu||p.ms).toFixed(1)+' ms   CPU '+p.cpu.toFixed(1),
+      p.w+'×'+p.h+' → '+p.width+'×'+p.height,
+      (p.w*p.h/1e6).toFixed(2)+'M drawn   '+(p.width*p.height/1e6).toFixed(2)+'M shown',
+      p.draws+' draws   bake '+p.paving.toFixed(2)+' ms'
+    ].join('\n')
+  }
+  return {notice,wake,toggleLock,close,update,resumeHud,diagnostics,
+    enable:()=>{bar.inert=false},
+    debug:()=>{debug.hidden=!debug.hidden},help:()=>open(panel,true),get active(){return !!active}}
+}
