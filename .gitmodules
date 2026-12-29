@@ -1,0 +1,5 @@
+[submodule "threert"]
+	path = threert
+	url = https://github.com/doodlewind/ThreeRT-dev.git
+	branch = feat/longway-ps3
+	shallow = true

@@ -1,3 +1,59 @@
+> [!WARNING]
+> # This fork is a work in progress, and it is meant to be deleted
+>
+> It shows [Endless Road](https://github.com/handcraftedsoft/longway) on a real PlayStation 3 through
+> [ThreeRT](https://github.com/meshy-dev/ThreeRT). It is **not** a version of the game, not a release, and not something to
+> build on.
+>
+> - **The game belongs to its authors at handcraftedsoft.** Play it, star it and follow it [there](https://github.com/handcraftedsoft/longway), not here.
+>   Nothing is asked of its authors: there is no pull request, and none is planned.
+> - **No line of the game is changed here.** Beside this notice and two pictures the fork adds one link, `threert/`, to the
+>   runtime. `main` is the original's `main`.
+> - **The code that is still by hand is a debt of the runtime, not a feature of the game.** What a console needs today is in
+>   [`console/ports/longway`](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway), with a list
+>   of which capability of ThreeRT has to replace each piece.
+> - **The goal is that none of this exists.** The runtime takes in all of it, and the most a game would ever add is a small
+>   `threert.json` that says a few facts about itself. That file does not work for this yet. On the day it does, this fork goes.
+>
+> The original has no licence, so nothing that is made from its assets is published here: no builds, no baked files. Expect
+> broken things, and history that is rewritten.
+
+## Endless Road on a PlayStation 3
+
+| Chase | Driver |
+| --- | --- |
+| ![The Targa in the Tasman Valley from behind, on the console](docs/ps3/chase.jpg) | ![The driver's seat with both mirrors, on the console](docs/ps3/cabin.jpg) |
+
+Both pictures were read back from a 2006 console: a 3.2 GHz Cell, 256 MB of memory and 256 MB of video memory. No streaming,
+no emulator.
+
+- **The simulation is the original's own code.** `drive.js`, `gearbox.js`, `director.js`, `route.js` and the encounters are
+  compiled ahead of time from this source as they are: the car, the cruise, all cameras and cuts. They take 3.7 ms a frame.
+- **The materials are the original's own code too.** They run once, in the browser, and draw the light that leaves every surface
+  into textures and vertices. The console fetches those from its disk while one drives, and adds air, reflections and the grade.
+- **30 frames a second**, held in both views above: 25.4 ms of the GPU at 1440 by 808 for the chase, 30.7 ms at 1184 by 664 for
+  the cabin, of the 33.3 there are.
+
+What has been seen on the console so far is the start of the Tasman Valley. The rest of the 32 km, with its lakes, sea, forest and
+tunnels, is baked and packed but **not yet seen or measured there**. Laps after the first, the open roof, the opening film and
+motion blur are missing. The full list is
+[with the port](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway#where-it-stands-2026-12-29).
+
+To make it from this checkout, with the tools [listed there](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway#make-it):
+
+```sh
+git clone --recurse-submodules --shallow-submodules https://github.com/doodlewind/longway && cd longway
+npm ci
+export LONGWAY=$PWD OUT=~/longway-bake CGC=~/.cache/threert/cg
+threert/console/ports/longway/make.sh bake
+threert/console/ports/longway/make.sh pack
+threert/console/ports/longway/make.sh program --pkg
+```
+
+---
+
+*From here on, the README of the original, unchanged.*
+
 # Endless Road
 
 A quiet drive from a glacial valley to the ocean in a late-sixties Porsche 912 Targa. Two suitcases ride on the roof. Open the Targa and a cream case travels on a chrome rack above the rear grille. There's no timer or destination.
