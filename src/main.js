@@ -1,5 +1,5 @@
 import {loader} from './loader.js'
-import {WebGPUUnavailable} from './graphics.js'
+import {GraphicsError,WebGPUUnavailable} from './graphics.js'
 import loadingCSS from './loading.css?inline'
 import filmCSS from './intro/screening.css?inline'
 
@@ -26,15 +26,13 @@ async function main(){
       // Keep the existing diagnostics handle for saved capture scripts.
       window.endlessRoad=window.longway=await game(canvas,params,loading)
     }catch(error){
-      if(error.name==='AbortError'||error.name==='GPUOutOfMemoryError')loading.onDeviceLost?.()
-      if(document.querySelector('#recover').open)return
-      if(error instanceof WebGPUUnavailable){
-        loading.fail('WebGPU needed')
-        document.querySelector('#problem').textContent=error.message
-        return
-      }
-      loading.fail()
-      throw error
+      if(error.name==='AbortError'||error.name==='GPUOutOfMemoryError')loading.onDeviceLost?.(error)
+      // The device callback can win the race with a rejected readback.
+      // Never replace its retry or open a second failure screen.
+      if(loading.signal.aborted)return
+      const title=error instanceof WebGPUUnavailable?'WebGPU needed':
+        error instanceof GraphicsError?'Graphics unavailable':'Unable to start'
+      loading.fail(title,error.message||String(error))
     }
   }
 }

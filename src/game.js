@@ -11,7 +11,7 @@ import {realtime,dimensions} from './realtime.js'
 import {atRest,take} from './intro/take.js'
 import {screening} from './intro/screening.js'
 import {compileView} from './gpu.js'
-import {offerRestart} from './graphics.js'
+import {offerRestart,lowRetryURL} from './graphics.js'
 import {dashboardTap} from './encounters/dashboard.js'
 import {Visits} from './encounters/visits.js'
 import {cast} from './encounters/cast.js'
@@ -58,15 +58,23 @@ export async function game(canvas,params,loading){
     app.rt?.world.renderer.setAnimationLoop(null)
     sound.pause(true)
   }
-  function disconnect(){
+  let preflight=true
+  function disconnect(info){
     if(app.disconnected)return
     app.disconnected=true
     if(!stopped)halt()
-    loading?.abort()
     app.quality='low'
     trial.clear()
+    const detail=info?.message||'The graphics device disconnected.'
+    if(preflight){
+      const retry=lowRetryURL(location.href)
+      if(retry)loading.abort(retry)
+      else loading.fail('Graphics interrupted','Graphics setup stopped in Low quality. '+detail)
+      return
+    }
+    loading?.abort()
     save()
-    offerRestart(v.s)
+    offerRestart(v.s,detail)
   }
   loading.onDeviceLost=disconnect
   const rt=app.rt=await realtime(canvas,dims.width,dims.height,loading,quality,stations)
@@ -100,7 +108,7 @@ export async function game(canvas,params,loading){
     }
     // WebKit may reject an in-flight GPU readback before resolving
     // device.lost. Both paths must reach the same restart prompt.
-    if(e.name==='AbortError'||e.name==='GPUOutOfMemoryError')return disconnect()
+    if(e.name==='AbortError'||e.name==='GPUOutOfMemoryError')return disconnect(e)
     halt()
     console.error(e)
     document.querySelector('#problem').textContent='The drive stopped. '+e.message+' Reload the page to restart.'
@@ -489,6 +497,7 @@ export async function game(canvas,params,loading){
   }finally{
     device.removeEventListener('uncapturederror',onError)
   }
+  preflight=false
   app.loadingMs=performance.now()-start
   loading.stage('ready')
   let watched=false

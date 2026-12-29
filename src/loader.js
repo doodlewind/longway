@@ -44,8 +44,10 @@ export function loader(params){
   const events=new AbortController(),{signal}=events
   const prefs=memory()
   const trial=highTrial()
-  const selected=trial.interrupted?'low':params.get('quality')||prefs.quality
+  const recovering=params.has('gpuRetry')
+  const selected=trial.interrupted||recovering?'low':params.get('quality')||prefs.quality
   let quality=valid(selected)?selected:mobile?'low':'high'
+  if(recovering)select.disabled=true
   const historyKey=()=>'longway.warmup.'+quality
   function previous(){
     try{return Number(localStorage.getItem(historyKey()))}catch{return 0}
@@ -137,6 +139,7 @@ export function loader(params){
   function stage(name){
     signal.throwIfAborted()
     if(name==='ready')preparedAt=now()
+    if(name==='webgpu'&&recovering)return show(1,'Retrying graphics in Low quality')
     show(...stages[name])
     if(name!=='webgpu'&&name!=='ready')return yieldForInput()
   }
@@ -168,12 +171,17 @@ export function loader(params){
     const duration=(preparedAt??now())-estimate.warmAt
     if(duration>0&&duration<300)try{localStorage.setItem(historyKey(),String(duration))}catch{}
     if(intro)root.hidden=true
+    if(recovering){
+      const url=new URL(location.href)
+      url.searchParams.delete('gpuRetry')
+      history.replaceState(history.state,'',url)
+    }
     stop()
     root.inert=true
     root.classList.add('dismissed')
     setTimeout(()=>root.remove(),950)
   }
-  function fail(title='Unable to start'){
+  function fail(title='Unable to start',detail=''){
     trial.clear()
     stop()
     sound.toggle(false)
@@ -181,15 +189,19 @@ export function loader(params){
     root.classList.add('failed')
     const heading=get('#journal h2'),retry=get('#retry')
     text(heading,title)
+    text(document.querySelector('#problem'),detail)
     retry.hidden=false
     retry.onclick=()=>location.reload()
     get('#journal').replaceChildren(heading,document.querySelector('#problem'),retry)
   }
-  function abort(){
+  function abort(retry){
     quality='low'
     trial.clear()
     stop()
-    root.remove()
+    if(retry){
+      text(status,'Retrying graphics in Low quality')
+      location.replace(retry)
+    }else root.remove()
   }
-  return {start,sound,prefs,trial,signal,intro,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail,abort}
+  return {start,sound,prefs,trial,signal,intro,recovering,get quality(){return quality},download,stage,surfaces,view,opening,yieldForInput,dismiss,fail,abort}
 }

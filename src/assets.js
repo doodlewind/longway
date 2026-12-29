@@ -3,9 +3,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {pressSurfaces,surfaceMaps} from './press.js'
 import {media,mediaSize,compactPath} from './media.js'
-import {mobile} from './picture.js'
 
-export async function assets({progress,film,rendererReady,manager,onSurvey}){
+export async function assets({progress,film,compact,rendererReady,manager,onSurvey}){
   const {signal}=manager.abortController
   const loader=new T.TextureLoader(manager),gltf=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder)
   // Keep the aerial survey as on-demand images so its full-resolution
@@ -24,7 +23,7 @@ export async function assets({progress,film,rendererReady,manager,onSurvey}){
   let loaded=0,total=0,decoded=0,cached=0
   const report=()=>progress?.({loaded,total,decoded,count:jobs.size+(rendererReady?surfaceMaps.length:0),cached})
   function put(name,path,decode){
-    if(mobile&&!film)path=compactPath(path)
+    if(compact)path=compactPath(path)
     const size=mediaSize(path)
     total+=size
     const job=Promise.withResolvers()
@@ -74,7 +73,7 @@ export async function assets({progress,film,rendererReady,manager,onSurvey}){
       // Immutable surface samples are never re-uploaded on a preset
       // change. WebKit without BC compression otherwise retains both
       // the decoded bitmap and the GPU texture for the whole drive.
-      if(mobile&&!film&&t.image.close)t.onUpdate=map=>{
+      if(compact&&t.image.close)t.onUpdate=map=>{
         const {width,height}=map.image
         map.image.close()
         map.image={width,height}
@@ -98,7 +97,7 @@ export async function assets({progress,film,rendererReady,manager,onSurvey}){
   }
   const step=(count=1)=>{decoded+=count;report()}
   const packing=rendererReady?.then(renderer=>pressSurfaces(renderer,jobs,step,signal))
-  const readers=Array.from({length:mobile&&!film?4:12},load)
+  const readers=Array.from({length:compact?4:12},load)
   try{
     const [compressed]=await Promise.all([packing,...readers])
     return Object.assign(a,compressed)

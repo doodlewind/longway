@@ -322,7 +322,9 @@ export function sunMaps(renderer,light,quality='film'){
   const passengers=new WeakSet()
   // Keep the comparison sampler local to the car. The terrain samples
   // raw depth and already fills all sixteen fragment sampler slots.
-  const filter=new T.DepthTexture(1,1,T.FloatType)
+  // Only its sampler is bound. A float proxy makes Three omit the WGSL
+  // sampler declaration on devices without optional float32 filtering.
+  const filter=new T.DepthTexture(1,1,T.UnsignedIntType)
   filter.compareFunction=T.GreaterCompare
   filter.minFilter=filter.magFilter=T.LinearFilter
   const coach=chase(positionWorld,normalWorld,light.dir,travel,samplerComparison(filter),...nodes,...maps)

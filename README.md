@@ -93,7 +93,9 @@ Both renderers share the same world, lenses and film development. The offline pa
 
 Low, Medium and High have different moving resolution limits even on a 1× display. When the GPU falls behind, the renderer reduces sampling in proportion to each limit. Paused photos resolve at full display size. Changing quality preserves roadside sightlines and plant sizes.
 
-Phones and tablets share one set of compact textures across quality changes. The build resizes the largest maps before download. Mobile Low, Medium and High target up to 0.54, 0.90 and 1.44 million display pixels respectively. Higher presets also increase shadow, reflection and cloud detail. The game lets outstanding frames finish before resizing. If the graphics device disconnects, **Resume in Low quality** restarts at the same point on the road. If a tab closes unexpectedly while applying High, the next load in that tab tries Low.
+Phones and tablets share one set of compact textures across quality changes. The build resizes the largest maps before download. Mobile Low, Medium and High target up to 0.54, 0.90 and 1.44 million display pixels respectively. Higher presets also increase shadow, reflection and cloud detail. The game lets outstanding frames finish before resizing.
+
+If the graphics device disconnects during startup, the game tries once more on Low with compact textures and GPU timing queries disabled, even on desktop. If the device disconnects while driving, **Resume in Low quality** restarts at the same point on the road. If a tab closes unexpectedly while applying High, the next load in that tab tries Low.
 
 See [the opening film](tools/INTRO.md) for the timeline, camera and grip controls, capture commands and verification steps. The [Targa study](tools/coachwork/README.md) documents the body dimensions and photo comparisons.
 
@@ -108,6 +110,7 @@ node tools/check-loader.mjs
 URL_BASE=http://127.0.0.1:4192/ node tools/check-intro.mjs --watch
 ONLY=mobile THROTTLE=3 node tools/check-loader.mjs  # 3 MB/s with 70 ms delay
 WEBKIT=1 node tools/check-loader.mjs  # optional, requires Playwright WebKit with WebGPU
+node tools/check-graphics.mjs        # Chrome adapter failures, preflight loss and retry
 node tools/check-touch.mjs           # mobile gestures, High, rotation and device recovery
 WEBKIT=1 node tools/check-touch.mjs
 URL_BASE=http://127.0.0.1:4192/ node tools/check-encounters.mjs

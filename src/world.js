@@ -1,6 +1,6 @@
 import {gridView} from './grid-view.js'
 import {mobile,picture} from './picture.js'
-import {watchGraphics,WebGPUUnavailable} from './graphics.js'
+import {watchGraphics,requestGraphicsDevice} from './graphics.js'
 import {compactUniformWrites} from './gpu.js'
 import {deltaBlocks} from './floodplain.js'
 import {BLOCK} from './mountain-grid.js'
@@ -30,32 +30,38 @@ import { frame,TILE,originAt } from './route.js'
 
 export async function prepare(canvas,width,height,loading,quality='film',stations=[]){
   loading?.stage('webgpu')
-  const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
-  if(!adapter)throw new WebGPUUnavailable()
-  const requiredLimits={}
-  for(const k in adapter.limits) if(typeof adapter.limits[k]==='number')requiredLimits[k]=adapter.limits[k]
-  const renderer=new T.WebGPURenderer({canvas,reversedDepthBuffer:true,antialias:false,alpha:false,powerPreference:'high-performance',requiredLimits})
-  renderer.setSize(width,height,false)
-  // Alpha stores scene coverage up to the sky draw in light.js.
-  renderer.setClearAlpha(0)
-  renderer.outputColorSpace=T.LinearSRGBColorSpace
-  renderer.toneMapping=T.NoToneMapping
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFShadowMap
-  // This drive requires compute pipelines. Verify the device before
-  // starting the terrain worker or spending a mobile data allowance.
-  await renderer.init()
-  if(!renderer.backend.isWebGPUBackend)throw new Error('WebGPU renderer initialization failed.')
-  const worker=new Worker(new URL('./tiles.worker.js',import.meta.url),{type:'module'})
+  const device=await requestGraphicsDevice(navigator.gpu,loading?.recovering)
   const manager=new T.LoadingManager()
+  const {signal}=manager.abortController
+  let renderer,worker
   function dispose(){
     manager.abort()
-    worker.terminate()
-    // An init failure may itself have triggered cleanup. Keep the
-    // original error, even if disposing the device also fails.
-    renderer.dispose().catch(error=>console.warn('Renderer cleanup failed',error))
+    worker?.terminate()
+    // Three leaves externally supplied devices alive. Abort first so our
+    // own destruction cannot turn an unrelated failure into a restart.
+    if(!renderer)return device.destroy()
+    renderer.dispose().finally(()=>device.destroy()).catch(error=>console.warn('Renderer cleanup failed',error))
   }
   try{
+    renderer=new T.WebGPURenderer({canvas,device,reversedDepthBuffer:true,antialias:false,alpha:false})
+    // We need compute pipelines. Keep the original initialization error
+    // instead of allowing r188 to silently switch this canvas to WebGL.
+    renderer._getFallback=null
+    if(loading?.onDeviceLost)watchGraphics(renderer,info=>{
+      if(signal.aborted)return
+      manager.abort()
+      loading.onDeviceLost(info)
+    },device)
+    renderer.setSize(width,height,false)
+    // Alpha stores scene coverage up to the sky draw in light.js.
+    renderer.setClearAlpha(0)
+    renderer.outputColorSpace=T.LinearSRGBColorSpace
+    renderer.toneMapping=T.NoToneMapping
+    renderer.shadowMap.enabled=true
+    renderer.shadowMap.type=T.PCFShadowMap
+    await renderer.init()
+    signal.throwIfAborted()
+    worker=new Worker(new URL('./tiles.worker.js',import.meta.url),{type:'module'})
     const world=await assemble(renderer,worker,manager,width,height,loading,quality,stations)
     world.dispose=dispose
     return world
@@ -70,13 +76,12 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
     else addTile(buf)
   })
   const {signal}=manager.abortController
-  const lost=loading?.onDeviceLost
   const stop=()=>request.stop('The graphics device disconnected.')
-  if(lost)watchGraphics(renderer,()=>{if(!signal.aborted){stop();lost()}})
+  if(loading?.onDeviceLost)signal.addEventListener('abort',stop,{once:true})
   else renderer.backend.device.lost.then(stop)
   // Avoid parking every warmup's geometry in memory during decoding on
   // a phone. Prepare one view ahead, then the full opening corridor.
-  const compact=mobile&&quality!=='film'
+  const compact=(mobile||loading?.recovering)&&quality!=='film'
   let upcoming=0
   function prefetch(needed){
     if(upcoming>=stations.length)return
@@ -93,7 +98,7 @@ async function assemble(renderer,worker,manager,width,height,loading,quality,sta
     const delta=deltaBlocks(data)
     worker.postMessage({delta},[delta.buffer])
   }
-  const ready=assets({progress:loading?.download,film:quality==='film',
+  const ready=assets({progress:loading?.download,film:quality==='film',compact,
     rendererReady:compression?Promise.resolve(renderer):null,manager,onSurvey})
   const [a]=await Promise.all([ready,simplifierReady]).catch(error=>{
     request.stop(error.message)
