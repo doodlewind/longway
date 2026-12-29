@@ -9,9 +9,11 @@
 >   Nothing is asked of its authors: there is no pull request, and none is planned.
 > - **No line of the game is changed here.** Beside this notice and a few pictures the fork adds one link, `threert/`, to the
 >   runtime. `main` is the original's `main`.
-> - **The code that is still by hand is a debt of the runtime, not a feature of the game.** What a console needs today is in
+> - **The code that is still by hand is a debt of the runtime, not a feature of the game.** Everything for consoles is in the
+>   runtime by now, [`console/world`](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/world). What is
+>   left are five files that describe this world and name no console,
 >   [`console/ports/longway`](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway), with a list
->   of which capability of ThreeRT has to replace each piece.
+>   of which capability has to replace each.
 > - **The goal is that none of this exists.** The runtime takes in all of it, and the most a game would ever add is a small
 >   `threert.json` that says a few facts about itself. That file does not work for this yet. On the day it does, this fork goes.
 >
@@ -53,10 +55,12 @@ To make it from this checkout, with the tools [listed there](https://github.com/
 ```sh
 git clone --recurse-submodules --shallow-submodules https://github.com/doodlewind/longway && cd longway
 npm ci
-export LONGWAY=$PWD OUT=~/longway-bake CGC=~/.cache/threert/cg
-threert/console/ports/longway/make.sh bake
-threert/console/ports/longway/make.sh pack
-threert/console/ports/longway/make.sh program --pkg
+cd threert && npm ci && cd ..
+make() { node threert/console/world/make.ts "$1" --port threert/console/ports/longway --game . --out ~/longway-bake "${@:2}"; }
+make bake
+make pack    --device ps3
+make program --device ps3
+make send    --device ps3 --host 192.168.0.2
 ```
 
 ---
