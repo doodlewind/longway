@@ -34,8 +34,9 @@ no emulator.
 - **30 frames a second**, held in both views above: 25.4 ms of the GPU at 1440 by 808 for the chase, 30.7 ms at 1184 by 664 for
   the cabin, of the 33.3 there are.
 
-What has been seen on the console so far is the start of the Tasman Valley. The rest of the 32 km, with its lakes, sea, forest and
-tunnels, is baked and packed but **not yet seen or measured there**. Laps after the first, the open roof, the opening film and
+Seen on the console so far: the Tasman Valley, and single places at the lake, in a tunnel, on the snowy pass, in the forest and on
+the coast at dusk. They hold 30 frames too, but not all at that resolution: at the lake, the heaviest, it falls to 864 by 488.
+**Nobody has driven the 32 km there in one go yet.** Laps after the first, the open roof, the opening film and
 motion blur are missing. The full list is
 [with the port](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway#where-it-stands-2026-12-29).
 
