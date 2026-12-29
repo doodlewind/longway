@@ -7,7 +7,7 @@
 >
 > - **The game belongs to its authors at handcraftedsoft.** Play it, star it and follow it [there](https://github.com/handcraftedsoft/longway), not here.
 >   Nothing is asked of its authors: there is no pull request, and none is planned.
-> - **No line of the game is changed here.** Beside this notice and two pictures the fork adds one link, `threert/`, to the
+> - **No line of the game is changed here.** Beside this notice and a few pictures the fork adds one link, `threert/`, to the
 >   runtime. `main` is the original's `main`.
 > - **The code that is still by hand is a debt of the runtime, not a feature of the game.** What a console needs today is in
 >   [`console/ports/longway`](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway), with a list
@@ -24,20 +24,28 @@
 | --- | --- |
 | ![The Targa in the Tasman Valley from behind, on the console](docs/ps3/chase.jpg) | ![The driver's seat with both mirrors, on the console](docs/ps3/cabin.jpg) |
 
-Both pictures were read back from a 2006 console: a 3.2 GHz Cell, 256 MB of memory and 256 MB of video memory. No streaming,
+| Lake | Forest |
+| --- | --- |
+| ![The Targa by the glacial lake, on the console](docs/ps3/lake.jpg) | ![The road through the pines, on the console](docs/ps3/forest.jpg) |
+
+| Coast at dusk | From the front |
+| --- | --- |
+| ![The coast road in the evening, on the console](docs/ps3/coast.jpg) | ![The Targa from the front, on the console](docs/ps3/front.jpg) |
+
+The pictures were read back from a 2006 console: a 3.2 GHz Cell, 256 MB of memory and 256 MB of video memory. No streaming,
 no emulator.
 
 - **The simulation is the original's own code.** `drive.js`, `gearbox.js`, `director.js`, `route.js` and the encounters are
-  compiled ahead of time from this source as they are: the car, the cruise, all cameras and cuts. They take 3.7 ms a frame.
+  compiled ahead of time from this source as they are: the car, the cruise, all cameras and cuts. They take 5.7 ms a frame.
 - **The materials are the original's own code too.** They run once, in the browser, and draw the light that leaves every surface
   into textures and vertices. The console fetches those from its disk while one drives, and adds air, reflections and the grade.
-- **30 frames a second**, held in both views above: 25.4 ms of the GPU at 1440 by 808 for the chase, 30.7 ms at 1184 by 664 for
-  the cabin, of the 33.3 there are.
+- **The whole lap of 32 km at 30 frames a second**: 37 minutes of cruising in one go from the chase camera, 895 samples, no mean
+  above 34.1 ms. In 16 of the samples a single frame took more than 40 ms, the longest 48.6. What gives way to the load is the
+  picture: 784 to 1440 wide, half of the time above 1248, the smallest in the pine forest.
 
-Seen on the console so far: the Tasman Valley, and single places at the lake, in a tunnel, on the snowy pass, in the forest and on
-the coast at dusk. They hold 30 frames too, but not all at that resolution: at the lake, the heaviest, it falls to 864 by 488.
-**Nobody has driven the 32 km there in one go yet.** Laps after the first, the open roof, the opening film and
-motion blur are missing. The full list is
+The valley, lake, pass, tunnels, forest and coast, the sheep, the car that comes the other way, the driver's seat and five more cameras have been seen on
+the console. Pines are coarser there than in the original, waterfalls stand still, and the sound has not been compared yet. Laps
+after the first are the first again; the open roof and the opening film are missing. The full list is
 [with the port](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway#where-it-stands-2026-12-29).
 
 To make it from this checkout, with the tools [listed there](https://github.com/doodlewind/ThreeRT-dev/tree/feat/longway-ps3/console/ports/longway#make-it):
